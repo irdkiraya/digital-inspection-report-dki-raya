@@ -34,7 +34,10 @@ async function handleLogin() {
     } else {
       // Login Berhasil, ambil data profil pertama
       const profile = data[0]
+      
+      // Simpan profil lengkap beserta rolenya ke localStorage
       localStorage.setItem('active_profile', JSON.stringify(profile))
+      
       emit('loginSuccess', profile)
     }
   } catch (err) {
@@ -52,7 +55,7 @@ async function handleLogin() {
       
       <!-- Header Login -->
       <div class="text-center space-y-2">
-        <div class="w-14 h-14 bg-blue-600 rounded-2xl flex items-center justify-center mx-auto shadow-md shadow-blue-200">
+        <div class="w-14 h-14 bg-sky-600 rounded-2xl flex items-center justify-center mx-auto shadow-md shadow-sky-200">
           <i class="fa-solid fa-car-side text-2xl text-white"></i>
         </div>
         <h1 class="text-xl font-extrabold text-slate-900 tracking-tight">ASTRA DAIHATSU</h1>
@@ -62,12 +65,12 @@ async function handleLogin() {
       <!-- Form Login -->
       <form @submit.prevent="handleLogin" class="space-y-4">
         <div class="space-y-1.5">
-          <label class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Email Cabang</label>
+          <label class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Email Cabang / Role</label>
           <input 
             type="email" 
             v-model="email" 
-            placeholder="contoh@daihatsu.co.id" 
-            class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-3 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs"
+            placeholder="contoh@serang.com" 
+            class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-3 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-100 transition shadow-2xs"
           />
         </div>
 
@@ -77,7 +80,7 @@ async function handleLogin() {
             type="password" 
             v-model="password" 
             placeholder="••••••••" 
-            class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-3 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs"
+            class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-3 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-100 transition shadow-2xs"
           />
         </div>
 
@@ -89,15 +92,23 @@ async function handleLogin() {
         <button 
           type="submit" 
           :disabled="loading"
-          class="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl font-bold text-xs transition shadow-md shadow-blue-200 flex items-center justify-center gap-2 disabled:opacity-50"
+          class="w-full py-3.5 bg-sky-600 hover:bg-sky-700 text-white rounded-2xl font-bold text-xs transition shadow-md shadow-sky-200 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
         >
           <i v-if="loading" class="fa-solid fa-spinner animate-spin"></i>
           <span>{{ loading ? 'Memproses...' : 'Masuk Aplikasi' }}</span>
         </button>
       </form>
 
-      <div class="text-center pt-2 border-t border-slate-100">
-        <p class="text-[10px] text-slate-400">Akun profil didaftarkan secara manual melalui database Supabase.</p>
+      <!-- Info Credential Uji Coba -->
+      <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 text-[11px] text-slate-600 space-y-1">
+        <p class="font-bold text-slate-700">Informasi Akun Cabang Serang:</p>
+        <p>• SA: <code class="text-sky-600 font-semibold">sa@serang.com</code> (SA123)</p>
+        <p>• Mekanik: <code class="text-sky-600 font-semibold">mekanik@serang.com</code> (M123)</p>
+        <p>• Kabeng: <code class="text-sky-600 font-semibold">kabeng@serang.com</code> (Kb123)</p>
+      </div>
+
+      <div class="text-center pt-1 border-t border-slate-100">
+        <p class="text-[10px] text-slate-400">&copy; 2026 Fathin Fikry dev. All rights reserved.</p>
       </div>
 
     </div>
