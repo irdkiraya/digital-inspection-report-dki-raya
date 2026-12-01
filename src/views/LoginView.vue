@@ -19,7 +19,6 @@ async function handleLogin() {
   loading.value = true
 
   try {
-    // Menggunakan .limit(1) alih-alih .single() untuk menghindari error 406/PGRST116
     const { data, error } = await supabase
       .from('profile')
       .select('*')
@@ -32,12 +31,8 @@ async function handleLogin() {
     } else if (!data || data.length === 0) {
       errMsg.value = 'Email atau password salah.'
     } else {
-      // Login Berhasil, ambil data profil pertama
       const profile = data[0]
-      
-      // Simpan profil lengkap beserta rolenya ke localStorage
       localStorage.setItem('active_profile', JSON.stringify(profile))
-      
       emit('loginSuccess', profile)
     }
   } catch (err) {
@@ -69,7 +64,7 @@ async function handleLogin() {
           <input 
             type="email" 
             v-model="email" 
-            placeholder="contoh@serang.com" 
+            placeholder="Masukkan email akun" 
             class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-3 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-100 transition shadow-2xs"
           />
         </div>
@@ -99,15 +94,7 @@ async function handleLogin() {
         </button>
       </form>
 
-      <!-- Info Credential Uji Coba -->
-      <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 text-[11px] text-slate-600 space-y-1">
-        <p class="font-bold text-slate-700">Informasi Akun Cabang Serang:</p>
-        <p>• SA: <code class="text-sky-600 font-semibold">sa@serang.com</code> (SA123)</p>
-        <p>• Mekanik: <code class="text-sky-600 font-semibold">mekanik@serang.com</code> (M123)</p>
-        <p>• Kabeng: <code class="text-sky-600 font-semibold">kabeng@serang.com</code> (Kb123)</p>
-      </div>
-
-      <div class="text-center pt-1 border-t border-slate-100">
+      <div class="text-center pt-2 border-t border-slate-100">
         <p class="text-[10px] text-slate-400">&copy; 2026 Fathin Fikry dev. All rights reserved.</p>
       </div>
 
