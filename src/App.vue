@@ -22,6 +22,10 @@ onMounted(() => {
   const savedProfile = localStorage.getItem('active_profile')
   if (savedProfile) {
     currentProfile.value = JSON.parse(savedProfile)
+    // Jika role mekanik login, arahkan default page ke 'form' karena 'list' dibatasi
+    if (currentProfile.value.role === 'mekanik') {
+      page.value = 'form'
+    }
   }
 
   // Simulasi durasi splash screen awal (1.5 detik)
@@ -32,6 +36,12 @@ onMounted(() => {
 
 function handleLoginSuccess(profile) {
   currentProfile.value = profile
+  // Jika role mekanik login, arahkan langsung ke halaman form
+  if (profile.role === 'mekanik') {
+    page.value = 'form'
+  } else {
+    page.value = 'list'
+  }
   flash('Login berhasil, selamat datang ' + profile.nama)
 }
 
@@ -61,7 +71,10 @@ function onSave(rec) {
     rows.value.unshift({ id: 'INS-' + String(rows.value.length + 1).padStart(4, '0'), ...rec })
     flash('Data berhasil disimpan')
   }
-  page.value = 'list'
+  // Jika mekanik yang input, arahkan ke kedatangan atau tetap di form
+  if (currentProfile.value?.role !== 'mekanik') {
+    page.value = 'list'
+  }
 }
 
 function onEdit(r) {
@@ -120,13 +133,19 @@ async function onDelete(r) {
           <div>
             <div class="mb-8 px-2">
               <h1 class="font-bold text-slate-900 text-base tracking-wide">ASTRA DAIHATSU</h1>
-              <p class="text-xs text-slate-500 font-medium mt-0.5">{{ currentProfile.nama }} · {{ currentProfile.kota }}</p>
+              <div class="flex items-center gap-2 mt-0.5">
+                <span class="text-xs text-slate-500 font-medium">{{ currentProfile.nama }} · {{ currentProfile.kota }}</span>
+                <span class="px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider bg-sky-100 text-sky-700 rounded-md">
+                  {{ currentProfile.role }}
+                </span>
+              </div>
             </div>
 
-            <!-- MENU NAVIGASI UI MODERN -->
+            <!-- MENU NAVIGASI BERDASARKAN ROLE -->
             <nav class="space-y-2.5">
-              <!-- 1. Data Inspeksi -->
+              <!-- 1. Data Inspeksi (Hanya untuk SA & Kabeng) -->
               <button
+                v-if="['sa', 'kabeng'].includes(currentProfile.role)"
                 class="w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 text-left border cursor-pointer"
                 :class="page === 'list' ? 'bg-sky-600 text-white border-sky-600 shadow-md shadow-sky-600/20' : 'bg-white text-slate-600 border-slate-200/80 hover:bg-sky-50/60 hover:border-sky-200 hover:text-sky-700'"
                 @click="page = 'list'; editItem = null">
@@ -136,7 +155,7 @@ async function onDelete(r) {
                 <span>Data Inspeksi</span>
               </button>
 
-              <!-- 2. Input Form -->
+              <!-- 2. Input Form (Bisa diakses SA, Mekanik, & Kabeng) -->
               <button
                 class="w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 text-left border cursor-pointer"
                 :class="page === 'form' ? 'bg-sky-600 text-white border-sky-600 shadow-md shadow-sky-600/20' : 'bg-white text-slate-600 border-slate-200/80 hover:bg-sky-50/60 hover:border-sky-200 hover:text-sky-700'"
@@ -147,7 +166,7 @@ async function onDelete(r) {
                 <span>Input Form</span>
               </button>
 
-              <!-- 3. Kedatangan -->
+              <!-- 3. Kedatangan (Bisa diakses SA, Mekanik, & Kabeng) -->
               <button
                 class="w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 text-left border cursor-pointer"
                 :class="page === 'attendance' ? 'bg-sky-600 text-white border-sky-600 shadow-md shadow-sky-600/20' : 'bg-white text-slate-600 border-slate-200/80 hover:bg-sky-50/60 hover:border-sky-200 hover:text-sky-700'"
@@ -196,7 +215,6 @@ async function onDelete(r) {
               </button>
             </div>
 
-            <!-- Teks Copyright Sejajar (Satu Baris) -->
             <div class="mt-4 pt-3 border-t border-dashed border-slate-200 text-center">
               <p class="text-[9px] text-slate-400 font-medium whitespace-nowrap">
                 &copy; 2026 Fathin Fikry dev. All rights reserved.
@@ -211,9 +229,13 @@ async function onDelete(r) {
             <div class="relative z-10 flex items-center justify-between">
               <div>
                 <h1 class="text-lg md:text-xl font-bold tracking-wide drop-shadow-sm">ASTRA DAIHATSU</h1>
-                <p class="text-[11px] md:text-xs text-sky-100 font-medium mt-0.5">{{ currentProfile.nama }} · {{ currentProfile.kota }}</p>
+                <div class="flex items-center gap-2 mt-0.5">
+                  <p class="text-[11px] md:text-xs text-sky-100 font-medium">{{ currentProfile.nama }} · {{ currentProfile.kota }}</p>
+                  <span class="px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider bg-white/20 text-white rounded-md backdrop-blur-sm">
+                    {{ currentProfile.role }}
+                  </span>
+                </div>
               </div>
-              <!-- Tombol Logout Mobile di Header -->
               <button @click="handleLogout" class="md:hidden bg-white/20 hover:bg-white/30 text-white px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 backdrop-blur-sm cursor-pointer">
                 <i class="fa-solid fa-right-from-bracket"></i> Keluar
               </button>
@@ -222,7 +244,7 @@ async function onDelete(r) {
           </header>
 
           <div class="flex-1 overflow-y-auto">
-            <ListView v-if="page === 'list'" :key="refreshKey" :rows="rows" @detail="sel = $event" @edit="onEdit" @remove="onDelete" />
+            <ListView v-if="page === 'list' && ['sa', 'kabeng'].includes(currentProfile.role)" :key="refreshKey" :rows="rows" @detail="sel = $event" @edit="onEdit" @remove="onDelete" />
             <FormView v-else-if="page === 'form'" :initialData="editItem" @save="onSave" />
             <AttendanceViews v-else-if="page === 'attendance'" @detail="sel = $event" />
           </div>
@@ -230,7 +252,9 @@ async function onDelete(r) {
 
         <!-- MOBILE BOTTOM NAVIGATION -->
         <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-2.5 flex items-center justify-around z-40 shadow-lg">
-          <button @click="page = 'list'; editItem = null" class="flex flex-col items-center gap-1 transition-all cursor-pointer"
+          <button 
+            v-if="['sa', 'kabeng'].includes(currentProfile.role)"
+            @click="page = 'list'; editItem = null" class="flex flex-col items-center gap-1 transition-all cursor-pointer"
             :class="page === 'list' ? 'text-sky-600 font-extrabold' : 'text-slate-400 font-semibold'">
             <i class="fa-solid fa-layer-group text-base"></i>
             <span class="text-[10px]">Data Inspeksi</span>
