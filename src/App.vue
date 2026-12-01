@@ -123,31 +123,59 @@ async function onDelete(r) {
               <p class="text-xs text-slate-500 font-medium mt-0.5">{{ currentProfile.nama }} · {{ currentProfile.kota }}</p>
             </div>
 
-            <nav class="space-y-2">
+            <!-- MENU NAVIGASI UI MODERN -->
+            <nav class="space-y-2.5">
+              <!-- 1. Data Inspeksi -->
               <button
-                class="w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 text-left"
-                :class="page === 'list' ? 'bg-sky-50 text-sky-700 border border-sky-200 shadow-2xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'"
+                class="w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 text-left border cursor-pointer"
+                :class="page === 'list' ? 'bg-sky-600 text-white border-sky-600 shadow-md shadow-sky-600/20' : 'bg-white text-slate-600 border-slate-200/80 hover:bg-sky-50/60 hover:border-sky-200 hover:text-sky-700'"
                 @click="page = 'list'; editItem = null">
-                <i class="fa-solid fa-layer-group text-sm"></i>
+                <div class="p-1.5 rounded-xl" :class="page === 'list' ? 'bg-white/20' : 'bg-slate-100'">
+                  <i class="fa-solid fa-layer-group text-sm"></i>
+                </div>
                 <span>Data Inspeksi</span>
               </button>
 
+              <!-- 2. Input Form -->
               <button
-                class="w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 text-left"
-                :class="page === 'form' ? 'bg-sky-50 text-sky-700 border border-sky-200 shadow-2xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'"
+                class="w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 text-left border cursor-pointer"
+                :class="page === 'form' ? 'bg-sky-600 text-white border-sky-600 shadow-md shadow-sky-600/20' : 'bg-white text-slate-600 border-slate-200/80 hover:bg-sky-50/60 hover:border-sky-200 hover:text-sky-700'"
                 @click="page = 'form'; editItem = null">
-                <i class="fa-solid fa-circle-plus text-sm"></i>
+                <div class="p-1.5 rounded-xl" :class="page === 'form' ? 'bg-white/20' : 'bg-slate-100'">
+                  <i class="fa-solid fa-circle-plus text-sm"></i>
+                </div>
                 <span>Input Form</span>
               </button>
 
-              <!-- Kedatangan -->
+              <!-- 3. Kedatangan -->
               <button
-                class="w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 text-left"
-                :class="page === 'attendance' ? 'bg-sky-50 text-sky-700 border border-sky-200 shadow-2xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'"
+                class="w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 text-left border cursor-pointer"
+                :class="page === 'attendance' ? 'bg-sky-600 text-white border-sky-600 shadow-md shadow-sky-600/20' : 'bg-white text-slate-600 border-slate-200/80 hover:bg-sky-50/60 hover:border-sky-200 hover:text-sky-700'"
                 @click="page = 'attendance'">
-                <i class="fa-solid fa-clipboard-user text-sm"></i>
+                <div class="p-1.5 rounded-xl" :class="page === 'attendance' ? 'bg-white/20' : 'bg-slate-100'">
+                  <i class="fa-solid fa-clipboard-user text-sm"></i>
+                </div>
                 <span>Kedatangan</span>
               </button>
+
+              <!-- 4. OVI (Onboard Via Invite) - Under Development (Disabled) -->
+              <div
+                title="Fitur sedang dalam tahap pengembangan"
+                class="w-full flex items-center justify-between px-4 py-3 rounded-2xl bg-slate-50/90 border border-dashed border-slate-300 text-slate-400 cursor-not-allowed select-none opacity-85"
+              >
+                <div class="flex items-center gap-3.5">
+                  <div class="p-1.5 rounded-xl bg-slate-200/60 text-slate-400">
+                    <i class="fa-solid fa-lock text-sm"></i>
+                  </div>
+                  <div class="flex flex-col text-left">
+                    <span class="text-xs font-bold text-slate-600 leading-tight">OVI</span>
+                    <span class="text-[10px] font-medium text-slate-400 leading-tight mt-0.5">Onboard Via Invite</span>
+                  </div>
+                </div>
+                <span class="px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider bg-amber-100 text-amber-700 border border-amber-200 rounded-md">
+                  Soon
+                </span>
+              </div>
             </nav>
           </div>
 
@@ -163,7 +191,7 @@ async function onDelete(r) {
                   <p class="text-[10px] text-slate-500 truncate">{{ currentProfile.email }}</p>
                 </div>
               </div>
-              <button @click="handleLogout" class="text-slate-400 hover:text-rose-600 transition p-2" title="Keluar Akun">
+              <button @click="handleLogout" class="text-slate-400 hover:text-rose-600 transition p-2 cursor-pointer" title="Keluar Akun">
                 <i class="fa-solid fa-right-from-bracket text-xs"></i>
               </button>
             </div>
@@ -186,7 +214,7 @@ async function onDelete(r) {
                 <p class="text-[11px] md:text-xs text-sky-100 font-medium mt-0.5">{{ currentProfile.nama }} · {{ currentProfile.kota }}</p>
               </div>
               <!-- Tombol Logout Mobile di Header -->
-              <button @click="handleLogout" class="md:hidden bg-white/20 hover:bg-white/30 text-white px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 backdrop-blur-sm">
+              <button @click="handleLogout" class="md:hidden bg-white/20 hover:bg-white/30 text-white px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 backdrop-blur-sm cursor-pointer">
                 <i class="fa-solid fa-right-from-bracket"></i> Keluar
               </button>
             </div>
@@ -201,21 +229,21 @@ async function onDelete(r) {
         </main>
 
         <!-- MOBILE BOTTOM NAVIGATION -->
-        <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 px-6 py-2.5 flex items-center justify-around z-40 shadow-lg">
-          <button @click="page = 'list'; editItem = null" class="flex flex-col items-center gap-1 transition-all"
-            :class="page === 'list' ? 'text-blue-600 font-extrabold' : 'text-slate-400 font-semibold'">
+        <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-2.5 flex items-center justify-around z-40 shadow-lg">
+          <button @click="page = 'list'; editItem = null" class="flex flex-col items-center gap-1 transition-all cursor-pointer"
+            :class="page === 'list' ? 'text-sky-600 font-extrabold' : 'text-slate-400 font-semibold'">
             <i class="fa-solid fa-layer-group text-base"></i>
             <span class="text-[10px]">Data Inspeksi</span>
           </button>
 
-          <button @click="page = 'form'; editItem = null" class="flex flex-col items-center gap-1 transition-all"
-            :class="page === 'form' ? 'text-blue-600 font-extrabold' : 'text-slate-400 font-semibold'">
+          <button @click="page = 'form'; editItem = null" class="flex flex-col items-center gap-1 transition-all cursor-pointer"
+            :class="page === 'form' ? 'text-sky-600 font-extrabold' : 'text-slate-400 font-semibold'">
             <i class="fa-solid fa-circle-plus text-base"></i>
             <span class="text-[10px]">Input Form</span>
           </button>
 
-          <button @click="page = 'attendance'; editItem = null" class="flex flex-col items-center gap-1 transition-all"
-            :class="page === 'attendance' ? 'text-blue-600 font-extrabold' : 'text-slate-400 font-semibold'">
+          <button @click="page = 'attendance'; editItem = null" class="flex flex-col items-center gap-1 transition-all cursor-pointer"
+            :class="page === 'attendance' ? 'text-sky-600 font-extrabold' : 'text-slate-400 font-semibold'">
             <i class="fa-solid fa-clipboard-user text-sm"></i>
             <span class="text-[10px]">Kedatangan</span>
           </button>
