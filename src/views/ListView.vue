@@ -2,7 +2,6 @@
 import { ref, computed, onMounted } from 'vue'
 import { rp, fd, total } from '../utils'
 import { supabase } from '../supabase'
-// Pastikan library xlsx sudah terinstall (npm install xlsx) jika export menggunakan xlsx
 import * as XLSX from 'xlsx'
 
 const emit = defineEmits(['detail', 'remove', 'edit'])
@@ -80,7 +79,7 @@ async function loadData() {
   }
 }
 
-// Fungsi Export Excel yang mengambil SELURUH data sesuai filter (Mengatasi bug hanya baris terakhir/halaman aktif)
+// Fungsi Export Excel yang mengambil SELURUH data sesuai filter
 async function handleExportExcel() {
   const profileId = getActiveProfileId()
   if (!profileId) return
@@ -107,7 +106,6 @@ async function handleExportExcel() {
       .eq('id_profile', profileId)
       .order('tanggal', { ascending: false })
 
-    // Terapkan filter tanggal yang sama dengan tampilan tabel
     if (startDate.value) {
       query = query.gte('tanggal', startDate.value)
     }
@@ -123,7 +121,6 @@ async function handleExportExcel() {
       return
     }
 
-    // Mapping data agar rapi saat dicetak ke Excel
     const formattedData = data.map((item, index) => ({
       No: index + 1,
       Tanggal: fd(item.tanggal),
@@ -153,7 +150,6 @@ onMounted(() => {
   loadData()
 })
 
-// Filter pencarian teks tambahan di sisi klien
 const filtered = computed(() => {
   const s = q.value.toLowerCase().trim()
   return rows.value.filter((r) => !s || [r.nama, r.polisi, r.advisor, r.telp, r.id].join(' ').toLowerCase().includes(s))
@@ -190,7 +186,6 @@ function handleFilterChange() {
         <p class="text-xs text-slate-500 mt-0.5">Kelola data inspeksi langsung dari database cabang dengan performa tinggi.</p>
       </div>
       
-      <!-- Tombol Export Excel Modern -->
       <button 
         @click="handleExportExcel" 
         :disabled="exporting"
@@ -213,21 +208,27 @@ function handleFilterChange() {
         />
       </div>
 
-      <!-- Filter Rentang Tanggal -->
-      <div class="flex items-center gap-2 w-full md:w-auto bg-slate-50 border border-slate-200 p-1.5 rounded-2xl">
-        <input 
-          type="date" 
-          v-model="startDate" 
-          @change="handleFilterChange"
-          class="bg-transparent px-2.5 py-1 text-xs text-slate-700 focus:outline-none cursor-pointer"
-        />
-        <span class="text-xs font-semibold text-slate-400">s/d</span>
-        <input 
-          type="date" 
-          v-model="endDate" 
-          @change="handleFilterChange"
-          class="bg-transparent px-2.5 py-1 text-xs text-slate-700 focus:outline-none cursor-pointer"
-        />
+      <!-- Filter Rentang Tanggal (Fully Clickable & Interactive) -->
+      <div class="flex items-center gap-2 w-full md:w-auto bg-slate-50 border border-slate-200 p-2 rounded-2xl">
+        <div class="relative flex items-center">
+          <input 
+            type="date" 
+            v-model="startDate" 
+            @change="handleFilterChange"
+            class="bg-transparent text-xs text-slate-700 font-medium focus:outline-none cursor-pointer px-2 py-1 relative z-10"
+          />
+        </div>
+
+        <span class="text-xs font-semibold text-slate-400 px-1">s/d</span>
+
+        <div class="relative flex items-center">
+          <input 
+            type="date" 
+            v-model="endDate" 
+            @change="handleFilterChange"
+            class="bg-transparent text-xs text-slate-700 font-medium focus:outline-none cursor-pointer px-2 py-1 relative z-10"
+          />
+        </div>
       </div>
 
       <span class="bg-blue-50/80 text-blue-700 text-xs font-extrabold px-4 py-2.5 rounded-2xl shrink-0 border border-blue-100 flex items-center gap-2">
