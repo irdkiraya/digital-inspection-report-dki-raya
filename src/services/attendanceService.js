@@ -1,11 +1,19 @@
 import { supabase } from '../supabase'
+import { getAllowedProfileIds } from '../utils'
 
-// Ambil data kedatangan berdasarkan tanggal dan cabang
+function resolveTargetIds(profileId) {
+  const allowed = getAllowedProfileIds()
+  if (allowed && allowed.length) return allowed
+  return profileId ? [profileId] : []
+}
+
+// Ambil data kedatangan berdasarkan tanggal dan cabang/role aktif
 export async function fetchAttendanceByDate(profileId, tanggal) {
+  const targetIds = resolveTargetIds(profileId)
   const { data, error } = await supabase
     .from('attendance')
     .select('*')
-    .eq('id_profile', profileId)
+    .in('id_profile', targetIds)
     .eq('tanggal', tanggal)
     .order('created_at', { ascending: false })
 
@@ -13,23 +21,23 @@ export async function fetchAttendanceByDate(profileId, tanggal) {
   return { data, error: null }
 }
 
-// Ambil statistik kumulatif Actual/Realtime (dari awal s/d upToDate) untuk cabang yang aktif
+// Ambil statistik kumulatif Actual/Realtime (dari awal s/d upToDate)
 export async function fetchCumulativeAttendanceStats(profileId, upToDate) {
   try {
-    // 1. Hitung Total Inspection Report dari awal s/d tanggal update
+    const targetIds = resolveTargetIds(profileId)
+
     const { count: totalReports, error: errReports } = await supabase
       .from('inspeksi')
       .select('id', { count: 'exact', head: true })
-      .eq('id_profile', profileId)
+      .in('id_profile', targetIds)
       .lte('tanggal', upToDate)
 
     if (errReports) throw errReports
 
-    // 2. Hitung Total Kedatangan (status_hadir = true) dari awal s/d tanggal update
     const { count: totalKedatangan, error: errAtt } = await supabase
       .from('attendance')
       .select('id', { count: 'exact', head: true })
-      .eq('id_profile', profileId)
+      .in('id_profile', targetIds)
       .eq('status_hadir', true)
       .lte('tanggal', upToDate)
 
@@ -52,15 +60,36 @@ export async function fetchCumulativeAttendanceStats(profileId, upToDate) {
 
 // Cek apakah nomor polisi sudah terdaftar di inspeksi untuk menarik datanya
 export async function checkInspectionByPolisi(profileId, polisi) {
+  const targetIds = resolveTargetIds(profileId)
+  const cleanPolisi = polisi.trim().toUpperCase()
+
   const { data, error } = await supabase
     .from('inspeksi')
-    .select(`*, items:inspection_items(*)`)
-    .eq('id_profile', profileId)
-    .ilike('polisi', polisi.trim())
-    .limit(1)
+    .select('*')
+    .in('id_profile', targetIds)
+    .order('created_at', { ascending: false })
 
   if (error || !data || data.length === 0) return null
-  return data[0]
+
+  const found = data.find(row => {
+    const detail = typeof row.data_inspeksi === 'string'
+      ? JSON.parse(row.data_inspeksi)
+      : (row.data_inspeksi || {})
+    const rowPolisi = (row.polisi || detail.polisi || '').trim().toUpperCase()
+    return rowPolisi === cleanPolisi
+  })
+
+  if (!found) return null
+
+  const detail = typeof found.data_inspeksi === 'string'
+    ? JSON.parse(found.data_inspeksi)
+    : (found.data_inspeksi || {})
+
+  return {
+    ...detail,
+    ...found,
+    items: found.items || detail.items || []
+  }
 }
 
 // Simpan data kedatangan baru

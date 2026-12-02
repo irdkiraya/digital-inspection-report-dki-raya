@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { rp, fd, total } from '../utils'
+import { rp, fd, total, getAllowedProfileIds } from '../utils'
 import { supabase } from '../supabase'
 import * as XLSX from 'xlsx'
 
@@ -16,45 +16,49 @@ const pageSize = 10
 const totalRowsCount = ref(0)
 const exporting = ref(false)
 
-// Ambil ID Cabang aktif dari localStorage
-const getActiveProfileId = () => {
+const getTargetProfileIds = () => {
+  const allowed = getAllowedProfileIds()
+  if (allowed && allowed.length) return allowed
   try {
     const profile = JSON.parse(localStorage.getItem('active_profile'))
-    return profile ? profile.id : null
+    return profile ? [profile.id] : []
   } catch {
-    return null
+    return []
+  }
+}
+
+// Normalisasi data dari kolom JSONB data_inspeksi agar kompatibel dengan tampilan tabel
+function normalizeInspectionRow(row) {
+  const detail = typeof row.data_inspeksi === 'string'
+    ? JSON.parse(row.data_inspeksi)
+    : (row.data_inspeksi || {})
+
+  return {
+    ...detail,
+    ...row,
+    nama: row.nama || detail.nama || '-',
+    namaMekanik: row.namaMekanik || detail.namaMekanik || '-',
+    advisor: row.advisor || detail.advisor || '-',
+    telp: row.telp || detail.telp || '-',
+    polisi: row.polisi || detail.polisi || '-',
+    rencana: row.rencana || detail.rencana || '',
+    items: row.items || detail.items || []
   }
 }
 
 // Fungsi mengambil data dari database Supabase dengan Pagination & Filter Tanggal
 async function loadData() {
-  const profileId = getActiveProfileId()
-  if (!profileId) return
+  const targetIds = getTargetProfileIds()
+  if (!targetIds.length) return
 
   loading.value = true
   try {
     let query = supabase
       .from('inspeksi')
-      .select(`
-        id,
-        tanggal,
-        nama,
-        namaMekanik,
-        advisor,
-        telp,
-        polisi,
-        rencana,
-        foto_url,
-        items:inspection_items (
-          jasa,
-          qty,
-          harga
-        )
-      `, { count: 'exact' })
-      .eq('id_profile', profileId)
+      .select('*', { count: 'exact' })
+      .in('id_profile', targetIds)
       .order('tanggal', { ascending: false })
 
-    // Terapkan filter rentang tanggal jika diisi
     if (startDate.value) {
       query = query.gte('tanggal', startDate.value)
     }
@@ -62,7 +66,6 @@ async function loadData() {
       query = query.lte('tanggal', endDate.value)
     }
 
-    // Pagination (Range 10 data)
     const start = (currentPage.value - 1) * pageSize
     const end = start + pageSize - 1
     query = query.range(start, end)
@@ -70,7 +73,7 @@ async function loadData() {
     const { data, count, error } = await query
 
     if (error) throw error
-    rows.value = data || []
+    rows.value = (data || []).map(normalizeInspectionRow)
     totalRowsCount.value = count || 0
   } catch (err) {
     console.error('Gagal mengambil data inspeksi:', err.message)
@@ -81,29 +84,15 @@ async function loadData() {
 
 // Fungsi Export Excel yang mengambil SELURUH data sesuai filter
 async function handleExportExcel() {
-  const profileId = getActiveProfileId()
-  if (!profileId) return
+  const targetIds = getTargetProfileIds()
+  if (!targetIds.length) return
 
   exporting.value = true
   try {
     let query = supabase
       .from('inspeksi')
-      .select(`
-        id,
-        tanggal,
-        nama,
-        namaMekanik,
-        advisor,
-        telp,
-        polisi,
-        rencana,
-        items:inspection_items (
-          jasa,
-          qty,
-          harga
-        )
-      `)
-      .eq('id_profile', profileId)
+      .select('*')
+      .in('id_profile', targetIds)
       .order('tanggal', { ascending: false })
 
     if (startDate.value) {
@@ -121,7 +110,7 @@ async function handleExportExcel() {
       return
     }
 
-    const formattedData = data.map((item, index) => ({
+    const formattedData = data.map(normalizeInspectionRow).map((item, index) => ({
       No: index + 1,
       Tanggal: fd(item.tanggal),
       Customer: item.nama,
@@ -135,7 +124,7 @@ async function handleExportExcel() {
     const worksheet = XLSX.utils.json_to_sheet(formattedData)
     const workbook = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Data Inspeksi')
-    
+
     const fileName = `Laporan_Inspeksi_${startDate.value || 'Semua'}_sd_${endDate.value || 'Semua'}.xlsx`
     XLSX.writeFile(workbook, fileName)
   } catch (err) {
@@ -208,7 +197,6 @@ function handleFilterChange() {
         />
       </div>
 
-      <!-- Filter Rentang Tanggal (Fully Clickable & Interactive) -->
       <div class="flex items-center gap-2 w-full md:w-auto bg-slate-50 border border-slate-200 p-2 rounded-2xl">
         <div class="relative flex items-center">
           <input 
