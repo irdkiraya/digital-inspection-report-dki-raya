@@ -133,7 +133,7 @@ export async function exportPdf(r, advisors = []) {
   const isPamulang = isCabangPamulangProfile(profile)
   const isBsd = isCabangBsdProfile(profile)
 
-  // Diskon 10% untuk Serang, Pamulang, dan BSD; cabang lain 15%
+  // Diskon 10% untuk Serang, Pamulang, dan BSD; cabang lain 10%
   const diskonJasa = isSerang || isPamulang || isBsd ? '10%' : '10%'
   const noRekeningBca = isSerang
     ? '093.3022533'
