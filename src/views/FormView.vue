@@ -1,7 +1,7 @@
 <script setup>
 import { reactive, ref, computed, watch, onMounted } from 'vue'
 import { rp } from '../utils'
-import { fetchAdvisorsByProfile, saveInspectionRecord, uploadInspectionPhoto } from '../services/inspectionsServicesSupabase'
+import { saveInspectionRecord, uploadInspectionPhoto } from '../services/inspectionsServicesSupabase'
 
 const props = defineProps({ initialData: Object })
 const emit = defineEmits(['save'])
@@ -23,7 +23,6 @@ const loadActiveProfile = () => {
   }
 }
 
-// Inisialisasi profil langsung saat setup berjalan agar default advisor terbaca
 loadActiveProfile()
 
 const getActiveProfileId = () => {
@@ -31,7 +30,6 @@ const getActiveProfileId = () => {
   return profile ? profile.id : null
 }
 
-// Deteksi khusus akun Firman & Saira (sudah berdiri sendiri sebagai SA)
 const isSelfServiceAdvisor = computed(() => {
   if (!activeProfile.value) return false
   const email = (activeProfile.value.email || '').toLowerCase()
@@ -60,8 +58,9 @@ const getDefaultAdvisorName = () => {
 const blank = () => ({ 
   tanggal: new Date().toISOString().slice(0, 10), 
   nama: '', 
-  advisor: getDefaultAdvisorName(), 
+  advisor: '', 
   namaMekanik: '', 
+  mekanikDms: '', 
   telp: '', 
   polisi: '', 
   rencana: '', 
@@ -69,10 +68,15 @@ const blank = () => ({
 })
 
 const f = reactive(blank())
-const advisorsList = ref([])
 const message = ref({ text: '', type: '' })
 const loading = ref(false)
 const photoList = ref([])
+
+// Daftar Service Advisor statis sesuai permintaan (hanya 2 nama)
+const advisorsList = [
+  { nama: 'Fatha Arighi' },
+  { nama: 'Achmad Firdaus' }
+]
 
 const isCabangSerang = computed(() => {
   if (!activeProfile.value) return false
@@ -208,34 +212,14 @@ function addItemRow() {
   f.items.push(row())
 }
 
-onMounted(async () => {
-  const profileId = getActiveProfileId()
-  if (profileId) {
-    const { data } = await fetchAdvisorsByProfile(profileId)
-    // Jika data dari fetchAdvisorsByProfile kosong atau tidak ada, masukkan fallback service advisor secara manual agar selalu ada pilihan Fatha Arighi & Achmad Firdaus
-    if (data && data.length > 0) {
-      advisorsList.value = data
-    } else {
-      advisorsList.value = [
-        { nama: 'Fatha Arighi' },
-        { nama: 'Achmad Firdaus' }
-      ]
-    }
-  } else {
-    advisorsList.value = [
-      { nama: 'Fatha Arighi' },
-      { nama: 'Achmad Firdaus' }
-    ]
-  }
-})
-
 watch(() => props.initialData, (val) => {
   if (val) {
     f.id = val.id
     f.tanggal = val.tanggal
     f.nama = val.nama
-    f.advisor = val.advisor || getDefaultAdvisorName()
+    f.advisor = val.advisor || ''
     f.namaMekanik = val.namaMekanik || ''
+    f.mekanikDms = val.mekanikDms || ''
     f.telp = val.telp
     f.polisi = val.polisi
     f.rencana = val.rencana
@@ -264,23 +248,17 @@ const reset = () => {
 async function save() {
   message.value = { text: '', type: '' }
 
-  if (isSelfServiceAdvisor.value && !f.advisor.trim()) {
-    f.advisor = getDefaultAdvisorName()
-  }
-
   if (
     !f.tanggal ||
     !f.nama.trim() ||
-    (!isSelfServiceAdvisor.value && !f.advisor.trim()) ||
+    !f.advisor.trim() ||
     !f.namaMekanik.trim() ||
     !f.telp.trim() ||
     !f.polisi.trim() ||
     !f.rencana.trim()
   ) {
     message.value = { 
-      text: isSelfServiceAdvisor.value
-        ? 'Semua kolom wajib diisi (Tanggal Pemeriksaan, Nama Customer, Mekanik, Nomor Telepon, Nomor Polisi, dan Rencana Penggantian).'
-        : 'Semua kolom wajib diisi (Tanggal Pemeriksaan, Nama Customer, Service Advisor, Mekanik, Nomor Telepon, Nomor Polisi, dan Rencana Penggantian).', 
+      text: 'Semua kolom bertanda bintang (*) wajib diisi dengan lengkap.', 
       type: 'error' 
     }
     return
@@ -297,7 +275,7 @@ async function save() {
 
   if (!f.items.length || hasEmptyItem) {
     message.value = { 
-      text: 'Semua baris Jasa/Sparepart wajib diisi lengkap (Nama Jasa/Sparepart, Qty lebih dari 0, dan Harga Satuan lebih dari 0).', 
+      text: 'Semua baris Jasa/Sparepart wajib diisi lengkap (Nama Jasa/Sparepart, Qty > 0, dan Harga Satuan > 0).', 
       type: 'error' 
     }
     return
@@ -383,23 +361,29 @@ async function save() {
           <input v-model="f.nama" required placeholder="Nama customer" class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs" />
         </div>
 
-        <!-- PILIHAN SERVICE ADVISOR (Mendukung Fatha Arighi, Achmad Firdaus, dan database lain) -->
-        <div v-if="!isSelfServiceAdvisor" class="space-y-1.5">
+        <!-- Kolom Service Advisor (Hanya Fatha Arighi & Achmad Firdaus) -->
+        <div class="space-y-1.5">
           <label class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor <span class="text-rose-600">*</span></label>
           <select v-model="f.advisor" required class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs">
             <option value="" disabled>-- Pilih Service Advisor --</option>
-            <option value="Fatha Arighi">Fatha Arighi</option>
-            <option value="Achmad Firdaus">Achmad Firdaus</option>
             <option v-for="(adv, idx) in advisorsList" :key="idx" :value="adv.nama">
               {{ adv.nama }}
             </option>
           </select>
         </div>
 
+        <!-- Kolom Mekanik -->
         <div class="space-y-1.5">
           <label class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Mekanik <span class="text-rose-600">*</span></label>
           <input v-model="f.namaMekanik" required placeholder="Nama mekanik yang menangani" class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs" />
         </div>
+
+        <!-- Kolom Mekanik DMS -->
+        <div class="space-y-1.5">
+          <label class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Mekanik DMS</label>
+          <input v-model="f.mekanikDms" placeholder="ID / Nama Mekanik DMS" class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs" />
+        </div>
+
         <div class="space-y-1.5">
           <label class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Nomor Telepon <span class="text-rose-600">*</span></label>
           <input type="tel" v-model="f.telp" required placeholder="08xxxxxxxxxx" class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs" />
