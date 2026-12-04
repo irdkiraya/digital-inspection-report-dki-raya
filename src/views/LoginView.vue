@@ -10,17 +10,21 @@ const loading = ref(false)
 const errMsg = ref('')
 
 async function syncSerangTeamIds(profile) {
-  const userEmail = (profile?.email || '').toLowerCase()
-  if (userEmail === 'kabeng@serang.com' || userEmail === 'mekanik@serang.com') {
-    const { data } = await supabase
-      .from('profile')
-      .select('id')
-      .in('email', ['firman@serang.com', 'saira@serang.com', 'kabeng@serang.com', 'mekanik@serang.com'])
-    if (data && data.length) {
-      localStorage.setItem('serang_team_ids', JSON.stringify(data.map(p => p.id)))
+  try {
+    const userEmail = (profile?.email || '').toLowerCase()
+    if (userEmail === 'kabeng@serang.com' || userEmail === 'mekanik@serang.com') {
+      const { data } = await supabase
+        .from('profile')
+        .select('id')
+        .in('email', ['firman@serang.com', 'saira@serang.com', 'kabeng@serang.com', 'mekanik@serang.com'])
+      if (data && data.length) {
+        localStorage.setItem('serang_team_ids', JSON.stringify(data.map(p => p.id)))
+      }
+    } else {
+      localStorage.removeItem('serang_team_ids')
     }
-  } else {
-    localStorage.removeItem('serang_team_ids')
+  } catch (e) {
+    console.error('Gagal sync serang team ids:', e)
   }
 }
 
@@ -47,9 +51,20 @@ async function handleLogin() {
       errMsg.value = 'Email atau password salah.'
     } else {
       const profile = data[0]
-      localStorage.setItem('active_profile', JSON.stringify(profile))
-      await syncSerangTeamIds(profile)
-      emit('loginSuccess', profile)
+      
+      // Amankan penyimpanan ke localStorage agar tidak corrupt di perangkat mobile
+      const safeProfile = {
+        id: profile.id || '',
+        nama: profile.nama || 'Pengguna',
+        email: profile.email || '',
+        role: profile.role || 'sa',
+        kota: profile.kota || '',
+        alamat: profile.alamat || ''
+      }
+      
+      localStorage.setItem('active_profile', JSON.stringify(safeProfile))
+      await syncSerangTeamIds(safeProfile)
+      emit('loginSuccess', safeProfile)
     }
   } catch (err) {
     errMsg.value = 'Terjadi kesalahan sistem saat login.'
