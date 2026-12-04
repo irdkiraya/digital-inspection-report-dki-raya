@@ -7,6 +7,11 @@ export const rp = (n) => 'Rp ' + (n || 0).toLocaleString('id-ID')
 export const fd = (d) =>
   d ? new Date(d + 'T00:00:00').toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-'
 
+// Helper untuk mendapatkan daftar ID profil yang diizinkan
+export function getAllowedProfileIds(profiles = []) {
+  return profiles.map(p => p.id).filter(Boolean)
+}
+
 // Helper untuk mengecek apakah profil cabang aktif adalah Serang
 export function isCabangSerangProfile(profile = null) {
   let p = profile
@@ -133,8 +138,7 @@ export async function exportPdf(r, advisors = []) {
   const isPamulang = isCabangPamulangProfile(profile)
   const isBsd = isCabangBsdProfile(profile)
 
-  // Diskon 10% untuk Serang, Pamulang, dan BSD; cabang lain 10%
-  const diskonJasa = isSerang || isPamulang || isBsd ? '10%' : '10%'
+  const diskonJasa = '10%'
   const noRekeningBca = isSerang
     ? '093.3022533'
     : isBsd
@@ -150,7 +154,6 @@ export async function exportPdf(r, advisors = []) {
     const base64Img = await getBase64ImageFromURL('/logo-astra.png')
     doc.addImage(base64Img, 'PNG', 10, 8, 42, 10)
   } catch (err) {
-    // Fallback jika gagal memuat gambar
     doc.setFillColor(235, 242, 250)
     doc.roundedRect(10, 8, 48, 12, 2, 2, 'F')
     doc.setFontSize(10).setFont(undefined, 'bold').setTextColor(20, 70, 140)
@@ -197,7 +200,7 @@ export async function exportPdf(r, advisors = []) {
     doc.text(`${x[2]} : ${x[3]}`, 110, y)
   })
 
-  // 6. Tabel Rincian Jasa & Sparepart (Maksimal 30 baris untuk semua cabang)
+  // 6. Tabel Rincian Jasa & Sparepart
   const itemsToPrint = (r.items || []).slice(0, 30)
   autoTable(doc, {
     startY: 65,
@@ -218,7 +221,7 @@ export async function exportPdf(r, advisors = []) {
     margin: { left: 10, right: 10 }
   })
 
-  // 7. Catatan Kaki Bawah & Informasi Rekening Pembayaran (Dinamis sesuai Cabang)
+  // 7. Catatan Kaki Bawah & Informasi Rekening Pembayaran
   let currentY = doc.lastAutoTable.finalY + 6
   const pageHeight = doc.internal.pageSize.getHeight()
 
@@ -240,30 +243,27 @@ export async function exportPdf(r, advisors = []) {
   currentY += 4
   doc.text(`No Rekening : ${noRekeningBca}`, 10, currentY)
 
-  // 8. JUDUL "FOTO KERUSAKAN" & KOTAK FOTO 10x10 CM (KIRI & KANAN, AUTO LEMBAR BARU)
+  // 8. FOTO KERUSAKAN
   if (hasPhoto) {
-    const photoWidth = 100  // 10 cm
-    const photoHeight = 100 // 10 cm
-    const leftX = 4         // Sisi kiri
-    const rightX = 106      // Sisi kanan
+    const photoWidth = 100  
+    const photoHeight = 100 
+    const leftX = 4         
+    const rightX = 106      
     const outerBoxX = 3
     const outerBoxWidth = 204
 
-    currentY += 7 // Tepat di bawah teks No Rekening
+    currentY += 7 
 
-    // Jika baris foto pertama tidak muat di halaman saat ini, pindah ke lembar baru
     if (currentY + photoHeight + 12 > pageHeight) {
       doc.addPage()
       currentY = 14
     }
 
-    // Judul rata tengah tepat di atas foto
     doc.setFontSize(10).setFont(undefined, 'bold')
     doc.text('FOTO KERUSAKAN', 105, currentY, { align: 'center' })
     currentY += 4
 
     for (let i = 0; i < photos.length; i += 2) {
-      // Jika baris foto berikutnya tidak muat di sisa halaman, buat lembar baru
       if (i > 0 && currentY + photoHeight + 10 > pageHeight) {
         doc.addPage()
         currentY = 14
@@ -272,12 +272,10 @@ export async function exportPdf(r, advisors = []) {
         currentY += 4
       }
 
-      // Kotak pembungkus luar untuk pasangan foto kiri & kanan
       doc.setDrawColor(150, 170, 200)
       doc.setLineWidth(0.3)
       doc.rect(outerBoxX, currentY - 1, outerBoxWidth, photoHeight + 2)
 
-      // Foto Sisi Kiri (10 x 10 cm)
       try {
         const leftBase64 = await getBase64ImageFromURL(photos[i])
         doc.addImage(leftBase64, 'PNG', leftX, currentY, photoWidth, photoHeight)
@@ -286,7 +284,6 @@ export async function exportPdf(r, advisors = []) {
         console.error(`Gagal memuat foto ke-${i + 1}:`, err)
       }
 
-      // Foto Sisi Kanan (10 x 10 cm) jika ada foto ke-2, ke-4, dst.
       if (i + 1 < photos.length) {
         try {
           const rightBase64 = await getBase64ImageFromURL(photos[i + 1])
@@ -301,7 +298,6 @@ export async function exportPdf(r, advisors = []) {
     }
   }
 
-  // Simpan File PDF
   doc.save(`inspection-${r.id}-${r.polisi.replace(/\s+/g, '')}.pdf`)
 }
 
