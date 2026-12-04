@@ -105,7 +105,7 @@ async function onDelete(r) {
     <transition name="fade">
       <div v-if="isLoading" class="fixed inset-0 z-50 bg-gradient-to-br from-sky-700 via-sky-600 to-sky-500 flex flex-col items-center justify-center text-white px-4">
         <div class="text-center space-y-4 animate-pulse">
-          <div class="w-16 h-16 bg-white/20 backdrop-blur-md rounded-2xl border border-white/30 flex items-center justify-center mx-auto shadow-xl">
+          <div class="w-16 h-16 bg-white/25 backdrop-blur-md rounded-2xl border border-white/30 flex items-center justify-center mx-auto shadow-xl">
             <i class="fa-solid fa-car-side text-2xl text-white"></i>
           </div>
           <div>
@@ -128,7 +128,7 @@ async function onDelete(r) {
       <!-- APLIKASI UTAMA -->
       <div v-else key="app" class="app-layout bg-[#F3F6FC] min-h-screen md:h-screen flex flex-col md:flex-row p-3 md:p-4 gap-4 md:gap-6 overflow-x-hidden md:overflow-hidden font-['Poppins',sans-serif] pb-24 md:pb-4 relative">
 
-        <!-- DESKTOP SIDEBAR -->
+        <!-- DESKTOP SIDEBAR (Lengkap semua menu) -->
         <aside class="hidden md:flex w-72 bg-white rounded-3xl p-5 flex-col justify-between shadow-sm border border-slate-200/80 shrink-0 h-[calc(100vh-2rem)]">
           <div>
             <div class="mb-8 px-2">
@@ -141,9 +141,9 @@ async function onDelete(r) {
               </div>
             </div>
 
-            <!-- MENU NAVIGASI BERDASARKAN ROLE -->
+            <!-- MENU NAVIGASI DESKTOP -->
             <nav class="space-y-2.5">
-              <!-- 1. Data Inspeksi (Hanya untuk SA & Kabeng) -->
+              <!-- 1. Data Inspeksi -->
               <button
                 v-if="['sa', 'kabeng'].includes(currentProfile.role)"
                 class="w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 text-left border cursor-pointer"
@@ -155,7 +155,7 @@ async function onDelete(r) {
                 <span>Data Inspeksi</span>
               </button>
 
-              <!-- 2. Input Form (Bisa diakses SA, Mekanik, & Kabeng) -->
+              <!-- 2. Input Form -->
               <button
                 class="w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 text-left border cursor-pointer"
                 :class="page === 'form' ? 'bg-sky-600 text-white border-sky-600 shadow-md shadow-sky-600/20' : 'bg-white text-slate-600 border-slate-200/80 hover:bg-sky-50/60 hover:border-sky-200 hover:text-sky-700'"
@@ -166,7 +166,7 @@ async function onDelete(r) {
                 <span>Input Form</span>
               </button>
 
-              <!-- 3. Kedatangan (Bisa diakses SA, Mekanik, & Kabeng) -->
+              <!-- 3. Kedatangan -->
               <button
                 class="w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 text-left border cursor-pointer"
                 :class="page === 'attendance' ? 'bg-sky-600 text-white border-sky-600 shadow-md shadow-sky-600/20' : 'bg-white text-slate-600 border-slate-200/80 hover:bg-sky-50/60 hover:border-sky-200 hover:text-sky-700'"
@@ -177,7 +177,7 @@ async function onDelete(r) {
                 <span>Kedatangan</span>
               </button>
 
-              <!-- 4. OVI (Onboard Via Invite) - Under Development (Disabled) -->
+              <!-- 4. OVI (Disabled) -->
               <div
                 title="Fitur sedang dalam tahap pengembangan"
                 class="w-full flex items-center justify-between px-4 py-3 rounded-2xl bg-slate-50/90 border border-dashed border-slate-300 text-slate-400 cursor-not-allowed select-none opacity-85"
@@ -198,11 +198,11 @@ async function onDelete(r) {
             </nav>
           </div>
 
-          <!-- INFO PROFIL, TOMBOL LOGOUT & COPYRIGHT -->
+          <!-- INFO PROFIL & LOGOUT -->
           <div class="pt-4 border-t border-slate-200 mt-auto">
             <div class="px-2 flex items-center justify-between">
               <div class="flex items-center gap-3">
-                <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 flex items-center justify-center font-bold text-xs shadow-2xs">
+                <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 flex items-center justify-center font-bold text-xs">
                   {{ currentProfile.nama.charAt(0) }}
                 </div>
                 <div class="overflow-hidden">
@@ -250,16 +250,8 @@ async function onDelete(r) {
           </div>
         </main>
 
-        <!-- MOBILE BOTTOM NAVIGATION -->
+        <!-- MOBILE BOTTOM NAVIGATION (Hanya Input Form dan Kedatangan sesuai permintaan) -->
         <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-2.5 flex items-center justify-around z-40 shadow-lg">
-          <button 
-            v-if="['sa', 'kabeng'].includes(currentProfile.role)"
-            @click="page = 'list'; editItem = null" class="flex flex-col items-center gap-1 transition-all cursor-pointer"
-            :class="page === 'list' ? 'text-sky-600 font-extrabold' : 'text-slate-400 font-semibold'">
-            <i class="fa-solid fa-layer-group text-base"></i>
-            <span class="text-[10px]">Data Inspeksi</span>
-          </button>
-
           <button @click="page = 'form'; editItem = null" class="flex flex-col items-center gap-1 transition-all cursor-pointer"
             :class="page === 'form' ? 'text-sky-600 font-extrabold' : 'text-slate-400 font-semibold'">
             <i class="fa-solid fa-circle-plus text-base"></i>
