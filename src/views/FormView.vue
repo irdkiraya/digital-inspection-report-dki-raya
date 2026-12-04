@@ -1,5 +1,5 @@
 <script setup>
-import { reactive, ref, computed, watch, onMounted } from 'vue'
+import { reactive, ref, computed, watch } from 'vue'
 import { rp } from '../utils'
 import { saveInspectionRecord, uploadInspectionPhoto } from '../services/inspectionsServicesSupabase'
 
@@ -30,37 +30,11 @@ const getActiveProfileId = () => {
   return profile ? profile.id : null
 }
 
-const isSelfServiceAdvisor = computed(() => {
-  if (!activeProfile.value) return false
-  const email = (activeProfile.value.email || '').toLowerCase()
-  const id = activeProfile.value.id || ''
-  return (
-    email === 'firman@serang.com' ||
-    email === 'saira@serang.com' ||
-    id === 'IR-SERANG' ||
-    id === 'IR-SERANG-IRA'
-  )
-})
-
-const getDefaultAdvisorName = () => {
-  if (!activeProfile.value) return ''
-  const email = (activeProfile.value.email || '').toLowerCase()
-  const id = activeProfile.value.id || ''
-  if (email === 'firman@serang.com' || id === 'IR-SERANG') {
-    return 'Firman Faturahman'
-  }
-  if (email === 'saira@serang.com' || id === 'IR-SERANG-IRA') {
-    return 'Ira Mutiara S Situmorang'
-  }
-  return ''
-}
-
 const blank = () => ({ 
   tanggal: new Date().toISOString().slice(0, 10), 
   nama: '', 
   advisor: '', 
   namaMekanik: '', 
-  mekanikDms: '', 
   telp: '', 
   polisi: '', 
   rencana: '', 
@@ -72,10 +46,11 @@ const message = ref({ text: '', type: '' })
 const loading = ref(false)
 const photoList = ref([])
 
-// Daftar Service Advisor statis sesuai permintaan (hanya 2 nama)
+// 3 Pilihan digabung menjadi satu daftar dropdown Service Advisor / Pelaksana
 const advisorsList = [
   { nama: 'Fatha Arighi' },
-  { nama: 'Achmad Firdaus' }
+  { nama: 'Achmad Firdaus' },
+  { nama: 'Mekanik DMS' }
 ]
 
 const isCabangSerang = computed(() => {
@@ -219,7 +194,6 @@ watch(() => props.initialData, (val) => {
     f.nama = val.nama
     f.advisor = val.advisor || ''
     f.namaMekanik = val.namaMekanik || ''
-    f.mekanikDms = val.mekanikDms || ''
     f.telp = val.telp
     f.polisi = val.polisi
     f.rencana = val.rencana
@@ -361,11 +335,11 @@ async function save() {
           <input v-model="f.nama" required placeholder="Nama customer" class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs" />
         </div>
 
-        <!-- Kolom Service Advisor (Hanya Fatha Arighi & Achmad Firdaus) -->
+        <!-- Kolom Pilihan Terpadu (Fatha Arighi, Achmad Firdaus, Mekanik DMS) -->
         <div class="space-y-1.5">
-          <label class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor <span class="text-rose-600">*</span></label>
+          <label class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor / Pelaksana <span class="text-rose-600">*</span></label>
           <select v-model="f.advisor" required class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs">
-            <option value="" disabled>-- Pilih Service Advisor --</option>
+            <option value="" disabled>-- Pilih Opsi --</option>
             <option v-for="(adv, idx) in advisorsList" :key="idx" :value="adv.nama">
               {{ adv.nama }}
             </option>
@@ -376,12 +350,6 @@ async function save() {
         <div class="space-y-1.5">
           <label class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Mekanik <span class="text-rose-600">*</span></label>
           <input v-model="f.namaMekanik" required placeholder="Nama mekanik yang menangani" class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs" />
-        </div>
-
-        <!-- Kolom Mekanik DMS -->
-        <div class="space-y-1.5">
-          <label class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Mekanik DMS</label>
-          <input v-model="f.mekanikDms" placeholder="ID / Nama Mekanik DMS" class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs" />
         </div>
 
         <div class="space-y-1.5">
