@@ -210,9 +210,22 @@ function addItemRow() {
 
 onMounted(async () => {
   const profileId = getActiveProfileId()
-  if (profileId && !isSelfServiceAdvisor.value) {
+  if (profileId) {
     const { data } = await fetchAdvisorsByProfile(profileId)
-    advisorsList.value = data
+    // Jika data dari fetchAdvisorsByProfile kosong atau tidak ada, masukkan fallback service advisor secara manual agar selalu ada pilihan Fatha Arighi & Achmad Firdaus
+    if (data && data.length > 0) {
+      advisorsList.value = data
+    } else {
+      advisorsList.value = [
+        { nama: 'Fatha Arighi' },
+        { nama: 'Achmad Firdaus' }
+      ]
+    }
+  } else {
+    advisorsList.value = [
+      { nama: 'Fatha Arighi' },
+      { nama: 'Achmad Firdaus' }
+    ]
   }
 })
 
@@ -251,7 +264,6 @@ const reset = () => {
 async function save() {
   message.value = { text: '', type: '' }
 
-  // Pastikan nama advisor otomatis terisi untuk Firman & Saira
   if (isSelfServiceAdvisor.value && !f.advisor.trim()) {
     f.advisor = getDefaultAdvisorName()
   }
@@ -371,11 +383,13 @@ async function save() {
           <input v-model="f.nama" required placeholder="Nama customer" class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs" />
         </div>
 
-        <!-- DISEMBUNYIKAN KHUSUS UNTUK FIRMAN & SAIRA; TAMPIL UNTUK KABENG, MEKANIK, & CABANG LAIN -->
+        <!-- PILIHAN SERVICE ADVISOR (Mendukung Fatha Arighi, Achmad Firdaus, dan database lain) -->
         <div v-if="!isSelfServiceAdvisor" class="space-y-1.5">
           <label class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor <span class="text-rose-600">*</span></label>
           <select v-model="f.advisor" required class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs">
             <option value="" disabled>-- Pilih Service Advisor --</option>
+            <option value="Fatha Arighi">Fatha Arighi</option>
+            <option value="Achmad Firdaus">Achmad Firdaus</option>
             <option v-for="(adv, idx) in advisorsList" :key="idx" :value="adv.nama">
               {{ adv.nama }}
             </option>
