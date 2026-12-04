@@ -95,7 +95,8 @@ async function onDelete(r) {
 </script>
 
 <template>
-  <div class="font-sans antialiased text-slate-800">
+  <!-- Menggunakan h-screen dan overflow-hidden untuk mengunci layar agar presisi penuh -->
+  <div class="font-sans antialiased text-slate-800 h-screen overflow-hidden bg-[#F4F7FC]">
     <!-- SPLASH SCREEN -->
     <transition name="fade">
       <div v-if="isLoading" class="fixed inset-0 z-50 bg-gradient-to-br from-sky-700 via-blue-600 to-indigo-700 flex flex-col items-center justify-center text-white px-4">
@@ -119,10 +120,10 @@ async function onDelete(r) {
     <transition name="page-transition" mode="out-in">
       <LoginView v-if="!currentProfile" @loginSuccess="handleLoginSuccess" key="login" />
 
-      <div v-else key="app" class="app-layout bg-[#F4F7FC] min-h-screen md:h-screen flex flex-col md:flex-row p-2.5 md:p-4 gap-3 md:gap-5 overflow-x-hidden md:overflow-hidden pb-20 md:pb-4 relative">
+      <div v-else key="app" class="app-layout h-full flex flex-col md:flex-row p-2.5 md:p-4 gap-3 md:gap-5 overflow-hidden relative">
 
         <!-- DESKTOP SIDEBAR -->
-        <aside class="hidden md:flex w-68 bg-white rounded-3xl p-4.5 flex-col justify-between shadow-sm border border-slate-200/80 shrink-0 h-[calc(100vh-2rem)]">
+        <aside class="hidden md:flex w-68 bg-white rounded-3xl p-4.5 flex-col justify-between shadow-sm border border-slate-200/80 shrink-0 h-full">
           <div>
             <div class="mb-6 px-2">
               <h1 class="font-bold text-slate-900 text-sm tracking-wide">ASTRA DAIHATSU</h1>
@@ -210,10 +211,10 @@ async function onDelete(r) {
         </aside>
 
         <!-- MAIN CONTENT -->
-        <main class="flex-1 bg-white rounded-3xl overflow-hidden shadow-sm border border-slate-200/95 flex flex-col min-w-0">
+        <main class="flex-1 bg-white rounded-3xl overflow-hidden shadow-sm border border-slate-200/95 flex flex-col min-w-0 h-full pb-14 md:pb-0">
           
           <!-- MOBILE GRADIENT HEADER (Tanpa Label SA, Hanya Tombol Keluar) -->
-          <header class="bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 px-4 py-4 text-white shrink-0 shadow-sm relative overflow-hidden md:hidden">
+          <header class="bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 px-4 py-3.5 text-white shrink-0 shadow-sm relative overflow-hidden md:hidden">
             <div class="relative z-10 flex items-center justify-between">
               <div>
                 <h1 class="text-sm font-bold tracking-wide drop-shadow-sm">ASTRA DAIHATSU</h1>

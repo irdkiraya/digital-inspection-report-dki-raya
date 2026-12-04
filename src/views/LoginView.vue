@@ -52,7 +52,6 @@ async function handleLogin() {
     } else {
       const profile = data[0]
       
-      // Amankan penyimpanan ke localStorage agar tidak corrupt di perangkat mobile
       const safeProfile = {
         id: profile.id || '',
         nama: profile.nama || 'Pengguna',
@@ -76,7 +75,8 @@ async function handleLogin() {
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#F3F6FC] flex items-center justify-center p-4 font-['Poppins',sans-serif]">
+  <!-- Menggunakan h-screen dan overflow-hidden agar halaman login terkunci presisi di layar HP -->
+  <div class="h-screen w-screen bg-[#F3F6FC] flex items-center justify-center p-4 font-sans overflow-hidden">
     <div class="bg-white rounded-3xl border border-slate-200/90 shadow-xl w-full max-w-md p-8 space-y-6">
       
       <!-- Header Login -->
