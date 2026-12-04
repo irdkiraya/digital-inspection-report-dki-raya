@@ -95,8 +95,9 @@ async function onDelete(r) {
 </script>
 
 <template>
-  <!-- Menggunakan h-screen dan overflow-hidden untuk mengunci layar agar presisi penuh -->
-  <div class="font-sans antialiased text-slate-800 h-screen overflow-hidden bg-[#F4F7FC]">
+  <!-- Menggunakan h-[100dvh] dan overflow-hidden secara mutlak agar layar terkunci presisi di HP -->
+  <div class="font-sans antialiased text-slate-800 h-[100dvh] w-screen overflow-hidden bg-[#F4F7FC] select-none">
+    
     <!-- SPLASH SCREEN -->
     <transition name="fade">
       <div v-if="isLoading" class="fixed inset-0 z-50 bg-gradient-to-br from-sky-700 via-blue-600 to-indigo-700 flex flex-col items-center justify-center text-white px-4">
@@ -120,7 +121,7 @@ async function onDelete(r) {
     <transition name="page-transition" mode="out-in">
       <LoginView v-if="!currentProfile" @loginSuccess="handleLoginSuccess" key="login" />
 
-      <div v-else key="app" class="app-layout h-full flex flex-col md:flex-row p-2.5 md:p-4 gap-3 md:gap-5 overflow-hidden relative">
+      <div v-else key="app" class="app-layout h-full w-full flex flex-col md:flex-row p-2 md:p-4 gap-3 md:gap-5 overflow-hidden relative">
 
         <!-- DESKTOP SIDEBAR -->
         <aside class="hidden md:flex w-68 bg-white rounded-3xl p-4.5 flex-col justify-between shadow-sm border border-slate-200/80 shrink-0 h-full">
@@ -186,7 +187,7 @@ async function onDelete(r) {
             </nav>
           </div>
 
-          <!-- PROFIL & LOGOUT SIDEBAR -->
+          <!-- PROFIL & LOGOUT SIDEBAR (Footer Satu Baris, Tidak Pecah) -->
           <div class="pt-3 border-t border-slate-200 mt-auto">
             <div class="px-1 flex items-center justify-between">
               <div class="flex items-center gap-2.5">
@@ -203,40 +204,38 @@ async function onDelete(r) {
               </button>
             </div>
             <div class="mt-3 pt-2 border-t border-dashed border-slate-200 text-center">
-              <p class="text-[8px] text-slate-400 font-medium">
+              <p class="text-[8px] text-slate-400 font-medium whitespace-nowrap overflow-hidden text-ellipsis">
                 &copy; 2026 Fathin Fikry dev. All rights reserved.
               </p>
             </div>
           </div>
         </aside>
 
-        <!-- MAIN CONTENT -->
+        <!-- MAIN CONTENT (Terkunci Penuh, Tanpa Scroll Luar) -->
         <main class="flex-1 bg-white rounded-3xl overflow-hidden shadow-sm border border-slate-200/95 flex flex-col min-w-0 h-full pb-14 md:pb-0">
           
-          <!-- MOBILE GRADIENT HEADER (Tanpa Label SA, Hanya Tombol Keluar) -->
-          <header class="bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 px-4 py-3.5 text-white shrink-0 shadow-sm relative overflow-hidden md:hidden">
+          <!-- MOBILE GRADIENT HEADER -->
+          <header class="bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 px-4 py-3 text-white shrink-0 shadow-sm relative overflow-hidden md:hidden">
             <div class="relative z-10 flex items-center justify-between">
-              <div>
-                <h1 class="text-sm font-bold tracking-wide drop-shadow-sm">ASTRA DAIHATSU</h1>
-                <p class="text-[10px] text-sky-100 font-medium mt-0.5">{{ currentProfile.nama }} · {{ currentProfile.kota }}</p>
+              <div class="overflow-hidden pr-2">
+                <h1 class="text-xs font-bold tracking-wide truncate">ASTRA DAIHATSU</h1>
+                <p class="text-[9px] text-sky-100 font-medium truncate mt-0.5">{{ currentProfile.nama }} · {{ currentProfile.kota }}</p>
               </div>
-              <button @click="handleLogout" class="bg-white/20 hover:bg-white/30 text-white px-2.5 py-1 rounded-xl text-[11px] font-semibold transition flex items-center gap-1.5 backdrop-blur-sm cursor-pointer shadow-xs">
-                <i class="fa-solid fa-right-from-bracket text-[10px]"></i> Keluar
+              <button @click="handleLogout" class="bg-white/20 hover:bg-white/30 text-white px-2 py-1 rounded-xl text-[10px] font-semibold transition flex items-center gap-1 backdrop-blur-sm cursor-pointer shadow-xs shrink-0">
+                <i class="fa-solid fa-right-from-bracket text-[9px]"></i> Keluar
               </button>
             </div>
-            <div class="absolute -right-8 -bottom-8 w-32 h-32 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
           </header>
 
           <!-- DESKTOP HEADER -->
-          <header class="hidden md:flex bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 px-6 py-5 text-white shrink-0 shadow-sm relative overflow-hidden items-center justify-between">
+          <header class="hidden md:flex bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 px-6 py-4 text-white shrink-0 shadow-sm relative overflow-hidden items-center justify-between">
             <div>
-              <h1 class="text-lg font-bold tracking-wide">ASTRA DAIHATSU</h1>
+              <h1 class="text-base font-bold tracking-wide">ASTRA DAIHATSU</h1>
               <p class="text-xs text-sky-100 font-medium mt-0.5">{{ currentProfile.nama }} · {{ currentProfile.kota }} · <span class="uppercase font-bold">{{ currentProfile.role }}</span></p>
             </div>
             <button @click="handleLogout" class="bg-white/20 hover:bg-white/30 text-white px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 backdrop-blur-sm cursor-pointer shadow-xs">
               <i class="fa-solid fa-right-from-bracket"></i> Keluar
             </button>
-            <div class="absolute -right-10 -bottom-10 w-40 h-40 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
           </header>
 
           <div class="flex-1 overflow-y-auto">
@@ -246,7 +245,7 @@ async function onDelete(r) {
           </div>
         </main>
 
-        <!-- MOBILE BOTTOM NAVIGATION (Termasuk Menu OVI Modern) -->
+        <!-- MOBILE BOTTOM NAVIGATION -->
         <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-1.5 flex items-center justify-around z-40 shadow-lg">
           <button 
             v-if="['sa', 'kabeng'].includes(currentProfile.role)"
