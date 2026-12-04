@@ -27,38 +27,58 @@ const formHadir = ref(true)
 const formError = ref('')
 const previewInspection = ref(null)
 
-const getActiveProfileId = () => {
+// Mengambil Target Profile IDs (Mendukung otorisasi gabungan Kabeng Serang untuk Saira & Firman)
+const getTargetProfileIds = () => {
+  try {
+    const profile = JSON.parse(localStorage.getItem('active_profile')) || {}
+    const email = (profile.email || '').toLowerCase()
+
+    if (email === 'kabeng@serang.com') {
+      const teamIds = JSON.parse(localStorage.getItem('serang_team_ids') || '[]')
+      if (teamIds.length) {
+        return Array.from(new Set([...teamIds, profile.id].filter(Boolean)))
+      }
+    }
+  } catch (e) {
+    console.error('Gagal membaca profile aktif:', e)
+  }
+
   try {
     const profile = JSON.parse(localStorage.getItem('active_profile'))
-    return profile ? profile.id : null
+    return profile ? [profile.id] : []
   } catch {
-    return null
+    return []
   }
 }
 
-// Memuat data tabel harian + data statistik kumulatif
+// Memuat data tabel harian + data statistik kumulatif untuk target profile IDs
 async function loadAttendance() {
-  const profileId = getActiveProfileId()
-  if (!profileId) return
+  const targetIds = getTargetProfileIds()
+  if (!targetIds.length) return
 
   loading.value = true
-  const [listRes, statsRes] = await Promise.all([
-    fetchAttendanceByDate(profileId, currentDate.value),
-    fetchCumulativeAttendanceStats(profileId, currentDate.value)
-  ])
+  try {
+    const [listRes, statsRes] = await Promise.all([
+      fetchAttendanceByDate(targetIds, currentDate.value),
+      fetchCumulativeAttendanceStats(targetIds, currentDate.value)
+    ])
 
-  attendanceList.value = listRes.data || []
-  totalInspectionReport.value = statsRes.totalReports
-  totalKedatanganActual.value = statsRes.totalKedatangan
-  loading.value = false
+    attendanceList.value = listRes.data || []
+    totalInspectionReport.value = statsRes.totalReports
+    totalKedatanganActual.value = statsRes.totalKedatangan
+  } catch (err) {
+    console.error('Gagal memuat data kedatangan:', err)
+  } finally {
+    loading.value = false
+  }
 }
 
 // Memuat ulang hanya statistik kumulatif (untuk trigger realtime)
 async function refreshCumulativeStats() {
-  const profileId = getActiveProfileId()
-  if (!profileId) return
+  const targetIds = getTargetProfileIds()
+  if (!targetIds.length) return
 
-  const statsRes = await fetchCumulativeAttendanceStats(profileId, currentDate.value)
+  const statsRes = await fetchCumulativeAttendanceStats(targetIds, currentDate.value)
   totalInspectionReport.value = statsRes.totalReports
   totalKedatanganActual.value = statsRes.totalKedatangan
 }
@@ -66,27 +86,32 @@ async function refreshCumulativeStats() {
 onMounted(() => {
   loadAttendance()
 
-  const profileId = getActiveProfileId()
-  if (!profileId) return
+  const targetIds = getTargetProfileIds()
+  if (!targetIds.length) return
 
   // Subscribe Supabase Realtime untuk update otomatis saat ada perubahan data
-  realtimeChannel = supabase
-    .channel(`realtime-kedatangan-${profileId}`)
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'inspeksi', filter: `id_profile=eq.${profileId}` },
-      () => {
-        refreshCumulativeStats()
-      }
-    )
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'attendance', filter: `id_profile=eq.${profileId}` },
-      () => {
-        loadAttendance()
-      }
-    )
-    .subscribe()
+  const channelName = `realtime-kedatangan-gabungan-${Date.now()}`
+  realtimeChannel = supabase.channel(channelName)
+
+  targetIds.forEach((id) => {
+    realtimeChannel
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'inspeksi', filter: `id_profile=eq.${id}` },
+        () => {
+          refreshCumulativeStats()
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'attendance', filter: `id_profile=eq.${id}` },
+        () => {
+          loadAttendance()
+        }
+      )
+  })
+
+  realtimeChannel.subscribe()
 })
 
 onUnmounted(() => {
@@ -95,7 +120,7 @@ onUnmounted(() => {
   }
 })
 
-// 4. Persentase Kedatangan / Inspection Report secara Realtime
+// Persentase Kedatangan / Inspection Report secara Realtime
 const percentage = computed(() => {
   if (!totalInspectionReport.value || totalInspectionReport.value === 0) return 0
   return Math.round((totalKedatanganActual.value / totalInspectionReport.value) * 100)
@@ -107,8 +132,8 @@ async function handlePolisiInput() {
   previewInspection.value = null
   if (formPolisi.value.length < 3) return
 
-  const profileId = getActiveProfileId()
-  const result = await checkInspectionByPolisi(profileId, formPolisi.value)
+  const targetIds = getTargetProfileIds()
+  const result = await checkInspectionByPolisi(targetIds, formPolisi.value)
   if (result) {
     previewInspection.value = result
   }
@@ -122,7 +147,12 @@ async function handleSaveAttendance() {
     return
   }
 
-  const profileId = getActiveProfileId()
+  const profileId = JSON.parse(localStorage.getItem('active_profile'))?.id
+  if (!profileId) {
+    formError.value = 'Sesi profil tidak ditemukan.'
+    return
+  }
+
   const res = await insertAttendance(profileId, currentDate.value, formPolisi.value, formHadir.value)
 
   if (!res.success) {
@@ -147,8 +177,8 @@ async function toggleHadir(item) {
 
 // Klik Nopol untuk memicu Detail Modal dari Inspeksi
 async function showDetailByPolisi(polisi) {
-  const profileId = getActiveProfileId()
-  const result = await checkInspectionByPolisi(profileId, polisi)
+  const targetIds = getTargetProfileIds()
+  const result = await checkInspectionByPolisi(targetIds, polisi)
   if (result) {
     emit('detail', result)
   } else {
@@ -171,11 +201,11 @@ async function showDetailByPolisi(polisi) {
           type="date" 
           v-model="currentDate" 
           @change="loadAttendance"
-          class="bg-white border border-slate-300 rounded-2xl px-4 py-2 text-xs font-bold text-slate-700 shadow-2xs focus:outline-none focus:border-blue-500"
+          class="bg-white border border-slate-300 rounded-2xl px-4 py-2 text-xs font-bold text-slate-700 shadow-2xs focus:outline-none focus:border-blue-500 cursor-pointer"
         />
         <button 
           @click="showModal = true" 
-          class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl font-bold text-xs transition shadow-sm flex items-center gap-2"
+          class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl font-bold text-xs transition shadow-sm flex items-center gap-2 cursor-pointer"
         >
           <i class="fa-solid fa-plus text-xs"></i>
           <span>Tambah Kedatangan</span>
@@ -185,7 +215,6 @@ async function showDetailByPolisi(polisi) {
 
     <!-- Statistik Card & Persentase (Kumulatif Actual / Realtime) -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-      <!-- 2. Actual/Realtime Jumlah Inspection Report dari awal s/d tanggal update -->
       <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs flex items-center justify-between">
         <div>
           <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Inspection Report</p>
@@ -198,7 +227,6 @@ async function showDetailByPolisi(polisi) {
         </div>
       </div>
 
-      <!-- 3. Actual/Realtime Jumlah Kedatangan ter-update -->
       <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs flex items-center justify-between">
         <div>
           <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Kedatangan</p>
@@ -211,7 +239,6 @@ async function showDetailByPolisi(polisi) {
         </div>
       </div>
 
-      <!-- 4. Persentase Kedatangan / Inspection Report secara Realtime -->
       <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs flex items-center justify-between">
         <div>
           <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Persentase Kedatangan</p>
@@ -238,7 +265,7 @@ async function showDetailByPolisi(polisi) {
           <tbody class="divide-y divide-slate-100 text-xs">
             <tr v-for="item in attendanceList" :key="item.id" class="hover:bg-sky-50/40 transition">
               <td class="py-4 px-5">
-                <button @click="showDetailByPolisi(item.polisi)" class="font-extrabold text-blue-600 hover:underline bg-sky-50 px-3 py-1 rounded-xl border border-sky-200">
+                <button @click="showDetailByPolisi(item.polisi)" class="font-extrabold text-blue-600 hover:underline bg-sky-50 px-3 py-1 rounded-xl border border-sky-200 cursor-pointer">
                   {{ item.polisi }}
                 </button>
               </td>
@@ -246,7 +273,7 @@ async function showDetailByPolisi(polisi) {
               <td class="py-4 px-5 text-center">
                 <button 
                   @click="toggleHadir(item)"
-                  class="px-3.5 py-1.5 rounded-xl font-bold text-xs transition shadow-2xs"
+                  class="px-3.5 py-1.5 rounded-xl font-bold text-xs transition shadow-2xs cursor-pointer"
                   :class="item.status_hadir ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-slate-100 text-slate-500 border border-slate-200'"
                 >
                   <i :class="item.status_hadir ? 'fa-solid fa-check mr-1 text-emerald-600' : 'fa-solid fa-xmark mr-1 text-slate-400'"></i>
@@ -254,7 +281,7 @@ async function showDetailByPolisi(polisi) {
                 </button>
               </td>
               <td class="py-4 px-5 text-right">
-                <button @click="showDetailByPolisi(item.polisi)" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold transition">
+                <button @click="showDetailByPolisi(item.polisi)" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold transition cursor-pointer">
                   Riwayat Inspeksi <i class="fa-solid fa-arrow-right ml-1"></i>
                 </button>
               </td>
@@ -274,7 +301,7 @@ async function showDetailByPolisi(polisi) {
       <div class="bg-white rounded-3xl max-w-md w-full p-6 space-y-5 shadow-xl border border-slate-200">
         <div class="flex items-center justify-between border-b border-slate-100 pb-3">
           <h3 class="font-extrabold text-slate-900 text-sm">Tambah Kedatangan Booking</h3>
-          <button @click="showModal = false" class="text-slate-400 hover:text-slate-700">
+          <button @click="showModal = false" class="text-slate-400 hover:text-slate-700 cursor-pointer">
             <i class="fa-solid fa-xmark text-base"></i>
           </button>
         </div>
@@ -296,7 +323,6 @@ async function showDetailByPolisi(polisi) {
             />
           </div>
 
-          <!-- Preview Info jika Nopol ditemukan di tabel inspeksi -->
           <div v-if="previewInspection" class="p-3 bg-sky-50 rounded-2xl border border-sky-200 text-xs space-y-1">
             <p class="font-bold text-sky-900"><i class="fa-solid fa-circle-check text-emerald-600 mr-1"></i> Data Kendaraan Ditemukan:</p>
             <p class="text-slate-700">Customer: <span class="font-bold">{{ previewInspection.nama }}</span></p>
@@ -304,7 +330,7 @@ async function showDetailByPolisi(polisi) {
           </div>
 
           <div class="flex items-center gap-2 pt-2">
-            <input type="checkbox" id="hadirCheck" v-model="formHadir" class="w-4 h-4 text-blue-600 rounded" />
+            <input type="checkbox" id="hadirCheck" v-model="formHadir" class="w-4 h-4 text-blue-600 rounded cursor-pointer" />
             <label for="hadirCheck" class="text-xs font-bold text-slate-700 cursor-pointer">Langsung Checklist Datang</label>
           </div>
 
@@ -314,8 +340,8 @@ async function showDetailByPolisi(polisi) {
         </div>
 
         <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-          <button @click="showModal = false" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold">Batal</button>
-          <button @click="handleSaveAttendance" class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-200">Simpan Kedatangan</button>
+          <button @click="showModal = false" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold cursor-pointer">Batal</button>
+          <button @click="handleSaveAttendance" class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-200 cursor-pointer">Simpan Kedatangan</button>
         </div>
       </div>
     </div>
