@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" class="h-full overflow-hidden">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Inspection Report Astra Daihatsu Pamulang</title>
   
   <!-- Tailwind CSS & FontAwesome -->
@@ -19,14 +19,9 @@
   <link rel="apple-touch-icon" href="/ir-digital.png" />
   <link rel="icon" type="image/png" href="/ir-digital.png" />
 </head>
-<body class="bg-gray-50 text-gray-800 antialiased flex flex-col min-h-screen">
-  <!-- Konten Aplikasi Vue -->
-  <div id="app" class="flex-1"></div>
-
-  <!-- Footer Copyright (Disempurnakan dengan bg-white agar selalu jelas di semua tampilan) -->
-  <footer class="py-4 text-center text-xs text-gray-500 border-t border-gray-200 mt-auto bg-white">
-    <p>&copy; 2026 Fathin Fikry dev. All rights reserved.</p>
-  </footer>
+<body class="h-full overflow-hidden bg-gray-50 text-gray-800 antialiased select-none">
+  <!-- Konten Aplikasi Vue dikunci penuh 100% layar -->
+  <div id="app" class="h-full w-full overflow-hidden"></div>
 
   <script type="module" src="/src/main.js"></script>
 </body>
