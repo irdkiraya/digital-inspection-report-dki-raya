@@ -30,10 +30,68 @@ const getActiveProfileId = () => {
   return profile ? profile.id : null
 }
 
+// Helper deteksi cabang
+function checkCitraRaya(profile) {
+  if (!profile) return false
+  const nama = (profile.nama || '').toLowerCase()
+  const kota = (profile.kota || '').toLowerCase()
+  const email = (profile.email || '').toLowerCase()
+  return nama.includes('citra raya') || kota.includes('citra raya') || email.includes('citraraya')
+}
+
+function checkSerang(profile) {
+  if (!profile) return false
+  const email = (profile.email || '').toLowerCase()
+  const nama = (profile.nama || '').toLowerCase()
+  const kota = (profile.kota || '').toLowerCase()
+  const username = (profile.username || '').toLowerCase()
+  return (
+    email.includes('irserang') ||
+    email.includes('serang') ||
+    nama.includes('serang') ||
+    kota.includes('serang') ||
+    username.includes('serang')
+  )
+}
+
+// Helper deteksi khusus user SA Serang (Firman & Saira)
+function getAutoAdvisorSerang(profile) {
+  if (!profile) return ''
+  const email = (profile.email || '').toLowerCase()
+  const nama = (profile.nama || '').toLowerCase()
+  const username = (profile.username || '').toLowerCase()
+
+  if (email.includes('firman') || nama.includes('firman') || username.includes('firman')) {
+    return 'Firman Faturahman'
+  }
+  if (email.includes('saira') || email.includes('ira') || nama.includes('saira') || nama.includes('ira') || username.includes('saira')) {
+    return 'Ira Mutiara S.'
+  }
+  return ''
+}
+
+const isCabangCitraRaya = computed(() => checkCitraRaya(activeProfile.value))
+const isCabangSerang = computed(() => checkSerang(activeProfile.value))
+
+// Bernilai true jika akun aktif adalah Firman atau Saira dari Serang
+const isSaSerang = computed(() => {
+  if (!isCabangSerang.value) return false
+  return getAutoAdvisorSerang(activeProfile.value) !== ''
+})
+
+const getDefaultAdvisor = () => {
+  if (!activeProfile.value) return ''
+  if (checkCitraRaya(activeProfile.value)) return ''
+  if (checkSerang(activeProfile.value)) {
+    return getAutoAdvisorSerang(activeProfile.value)
+  }
+  return activeProfile.value.nama || ''
+}
+
 const blank = () => ({ 
   tanggal: new Date().toISOString().slice(0, 10), 
   nama: '', 
-  advisor: activeProfile.value && !isCabangCitraRayaComputed(activeProfile.value) ? activeProfile.value.nama : '', 
+  advisor: getDefaultAdvisor(), 
   namaMekanik: '', 
   telp: '', 
   polisi: '', 
@@ -46,39 +104,17 @@ const message = ref({ text: '', type: '' })
 const loading = ref(false)
 const photoList = ref([])
 
-// Helper untuk cek Citra Raya
-function isCabangCitraRayaComputed(profile) {
-  if (!profile) return false
-  const nama = (profile.nama || '').toLowerCase()
-  const kota = (profile.kota || '').toLowerCase()
-  const email = (profile.email || '').toLowerCase()
-  return nama.includes('citra raya') || kota.includes('citra raya') || email.includes('citraraya')
-}
-
-const isCabangCitraRaya = computed(() => isCabangCitraRayaComputed(activeProfile.value))
-
-// Pengecekan apakah cabang yang aktif adalah Serang
-const isCabangSerang = computed(() => {
-  if (!activeProfile.value) return false
-  const email = (activeProfile.value.email || '').toLowerCase()
-  const nama = (activeProfile.value.nama || '').toLowerCase()
-  const kota = (activeProfile.value.kota || '').toLowerCase()
-  const username = (activeProfile.value.username || '').toLowerCase()
-  
-  return (
-    email.includes('irserang') ||
-    email.includes('serang') ||
-    nama.includes('serang') ||
-    kota.includes('serang') ||
-    username.includes('serang')
-  )
-})
-
-// Daftar pilihan SA khusus untuk Cabang Citra Raya saja
+// Daftar pilihan SA khusus untuk Cabang Citra Raya
 const citraRayaAdvisors = [
   { nama: 'Fatha Arighi' },
   { nama: 'Achmad Firdaus' },
   { nama: 'Mekanik DMS' }
+]
+
+// Daftar pilihan SA khusus untuk Mekanik Cabang Serang
+const serangAdvisors = [
+  { nama: 'Firman Faturahman' },
+  { nama: 'Ira Mutiara S.' }
 ]
 
 const branchConfig = computed(() => {
@@ -204,7 +240,7 @@ watch(() => props.initialData, (val) => {
     f.id = val.id
     f.tanggal = val.tanggal
     f.nama = val.nama
-    f.advisor = val.advisor || ''
+    f.advisor = val.advisor || getDefaultAdvisor()
     f.namaMekanik = val.namaMekanik || ''
     f.telp = val.telp
     f.polisi = val.polisi
@@ -221,24 +257,23 @@ watch(() => props.initialData, (val) => {
     }))
   } else {
     Object.assign(f, blank())
-    if (!isCabangCitraRaya.value && activeProfile.value) {
-      f.advisor = activeProfile.value.nama || ''
-    }
     photoList.value = []
   }
 }, { immediate: true })
 
 const reset = () => { 
   Object.assign(f, blank())
-  if (!isCabangCitraRaya.value && activeProfile.value) {
-    f.advisor = activeProfile.value.nama || ''
-  }
   photoList.value = []
   message.value = { text: '', type: '' }
 }
 
 async function save() {
   message.value = { text: '', type: '' }
+
+  // Pastikan advisor otomatis terisi untuk SA Serang
+  if (isSaSerang.value && !f.advisor.trim()) {
+    f.advisor = getAutoAdvisorSerang(activeProfile.value)
+  }
 
   if (
     !f.tanggal ||
@@ -354,22 +389,36 @@ async function save() {
         </div>
 
         <!-- KONDISI KOLOM SERVICE ADVISOR -->
-        <!-- 1. Hanya Cabang Citra Raya yang menggunakan pilihan dropdown SA gabungan -->
-        <div v-if="isCabangCitraRaya" class="space-y-1.5">
-          <label class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor <span class="text-rose-600">*</span></label>
-          <select v-model="f.advisor" required class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs">
-            <option value="" disabled>-- Pilih Service Advisor --</option>
-            <option v-for="(adv, idx) in citraRayaAdvisors" :key="idx" :value="adv.nama">
-              {{ adv.nama }}
-            </option>
-          </select>
-        </div>
+        <!-- Jika user adalah Firman atau Saira (Serang), kolom ini DIHILANGKAN (terisi otomatis) -->
+        <template v-if="!isSaSerang">
+          <!-- 1. Cabang Citra Raya -->
+          <div v-if="isCabangCitraRaya" class="space-y-1.5">
+            <label class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor <span class="text-rose-600">*</span></label>
+            <select v-model="f.advisor" required class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs">
+              <option value="" disabled>-- Pilih Service Advisor --</option>
+              <option v-for="(adv, idx) in citraRayaAdvisors" :key="idx" :value="adv.nama">
+                {{ adv.nama }}
+              </option>
+            </select>
+          </div>
 
-        <!-- 2. Cabang Serang & Cabang Lain (Menggunakan nama akun login mandiri secara otomatis) -->
-        <div v-else class="space-y-1.5">
-          <label class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor <span class="text-rose-600">*</span></label>
-          <input v-model="f.advisor" required placeholder="Nama Service Advisor" class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs" />
-        </div>
+          <!-- 2. Mekanik / Kabeng Cabang Serang -->
+          <div v-else-if="isCabangSerang" class="space-y-1.5">
+            <label class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor <span class="text-rose-600">*</span></label>
+            <select v-model="f.advisor" required class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs">
+              <option value="" disabled>-- Pilih Service Advisor --</option>
+              <option v-for="(adv, idx) in serangAdvisors" :key="idx" :value="adv.nama">
+                {{ adv.nama }}
+              </option>
+            </select>
+          </div>
+
+          <!-- 3. Cabang Lainnya -->
+          <div v-else class="space-y-1.5">
+            <label class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor <span class="text-rose-600">*</span></label>
+            <input v-model="f.advisor" required placeholder="Nama Service Advisor" class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs" />
+          </div>
+        </template>
 
         <!-- Kolom Mekanik -->
         <div class="space-y-1.5">
