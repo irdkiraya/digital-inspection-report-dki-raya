@@ -33,7 +33,7 @@ const getActiveProfileId = () => {
 const blank = () => ({ 
   tanggal: new Date().toISOString().slice(0, 10), 
   nama: '', 
-  advisor: '', 
+  advisor: activeProfile.value && !isCabangCitraRayaComputed(activeProfile.value) ? activeProfile.value.nama : '', 
   namaMekanik: '', 
   telp: '', 
   polisi: '', 
@@ -46,15 +46,16 @@ const message = ref({ text: '', type: '' })
 const loading = ref(false)
 const photoList = ref([])
 
-// Pengecekan apakah cabang yang aktif adalah Citra Raya
-const isCabangCitraRaya = computed(() => {
-  if (!activeProfile.value) return false
-  const nama = (activeProfile.value.nama || '').toLowerCase()
-  const kota = (activeProfile.value.kota || '').toLowerCase()
-  const email = (activeProfile.value.email || '').toLowerCase()
-  
+// Helper untuk cek Citra Raya
+function isCabangCitraRayaComputed(profile) {
+  if (!profile) return false
+  const nama = (profile.nama || '').toLowerCase()
+  const kota = (profile.kota || '').toLowerCase()
+  const email = (profile.email || '').toLowerCase()
   return nama.includes('citra raya') || kota.includes('citra raya') || email.includes('citraraya')
-})
+}
+
+const isCabangCitraRaya = computed(() => isCabangCitraRayaComputed(activeProfile.value))
 
 // Pengecekan apakah cabang yang aktif adalah Serang
 const isCabangSerang = computed(() => {
@@ -73,17 +74,11 @@ const isCabangSerang = computed(() => {
   )
 })
 
-// Daftar pilihan SA khusus untuk Cabang Citra Raya
+// Daftar pilihan SA khusus untuk Cabang Citra Raya saja
 const citraRayaAdvisors = [
   { nama: 'Fatha Arighi' },
   { nama: 'Achmad Firdaus' },
   { nama: 'Mekanik DMS' }
-]
-
-// Daftar pilihan SA khusus untuk Cabang Serang (Nama Lengkap)
-const serangAdvisors = [
-  { nama: 'Firman Faturahman' },
-  { nama: 'Ira Mutiara S.' }
 ]
 
 const branchConfig = computed(() => {
@@ -226,12 +221,18 @@ watch(() => props.initialData, (val) => {
     }))
   } else {
     Object.assign(f, blank())
+    if (!isCabangCitraRaya.value && activeProfile.value) {
+      f.advisor = activeProfile.value.nama || ''
+    }
     photoList.value = []
   }
 }, { immediate: true })
 
 const reset = () => { 
   Object.assign(f, blank())
+  if (!isCabangCitraRaya.value && activeProfile.value) {
+    f.advisor = activeProfile.value.nama || ''
+  }
   photoList.value = []
   message.value = { text: '', type: '' }
 }
@@ -352,8 +353,8 @@ async function save() {
           <input v-model="f.nama" required placeholder="Nama customer" class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs" />
         </div>
 
-        <!-- KONDISI KOLOM SERVICE ADVISOR BERDASARKAN CABANG -->
-        <!-- 1. Cabang Citra Raya -->
+        <!-- KONDISI KOLOM SERVICE ADVISOR -->
+        <!-- 1. Hanya Cabang Citra Raya yang menggunakan pilihan dropdown SA gabungan -->
         <div v-if="isCabangCitraRaya" class="space-y-1.5">
           <label class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor <span class="text-rose-600">*</span></label>
           <select v-model="f.advisor" required class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs">
@@ -364,18 +365,7 @@ async function save() {
           </select>
         </div>
 
-        <!-- 2. Cabang Serang (Pilihan Firman Faturahman & Ira Mutiara S.) -->
-        <div v-else-if="isCabangSerang" class="space-y-1.5">
-          <label class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor <span class="text-rose-600">*</span></label>
-          <select v-model="f.advisor" required class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs">
-            <option value="" disabled>-- Pilih Service Advisor --</option>
-            <option v-for="(adv, idx) in serangAdvisors" :key="idx" :value="adv.nama">
-              {{ adv.nama }}
-            </option>
-          </select>
-        </div>
-
-        <!-- 3. Cabang Lainnya -->
+        <!-- 2. Cabang Serang & Cabang Lain (Menggunakan nama akun login mandiri secara otomatis) -->
         <div v-else class="space-y-1.5">
           <label class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor <span class="text-rose-600">*</span></label>
           <input v-model="f.advisor" required placeholder="Nama Service Advisor" class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs" />
@@ -516,13 +506,13 @@ async function save() {
         </div>
       </div>
 
-      <div class="flex items-center gap-3 pt-2">
-        <button type="button" @click="save" :disabled="loading" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs transition shadow-sm shadow-blue-200 flex items-center gap-2 disabled:opacity-50">
+      <div class="flex items-center gap-2 pt-2">
+        <button type="button" @click="save" :disabled="loading" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs transition shadow-sm shadow-blue-200 flex items-center gap-2 disabled:opacity-50 cursor-pointer">
           <i v-if="loading" class="fa-solid fa-spinner animate-spin text-xs"></i>
           <i v-else class="fa-solid fa-floppy-disk text-xs"></i>
           <span>{{ loading ? 'Menyimpan...' : (initialData ? 'Perbarui Data' : 'Simpan Data') }}</span>
         </button>
-        <button type="button" @click="reset" :disabled="loading" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-xl font-bold text-xs transition shadow-2xs">
+        <button type="button" @click="reset" :disabled="loading" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-xl font-bold text-xs transition shadow-2xs cursor-pointer">
           Reset Form
         </button>
       </div>
