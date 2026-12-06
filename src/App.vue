@@ -25,19 +25,12 @@ onMounted(() => {
       page.value = 'form'
     }
   }
-
-  setTimeout(() => {
-    isLoading.value = false
-  }, 1000)
+  setTimeout(() => { isLoading.value = false }, 800)
 })
 
 function handleLoginSuccess(profile) {
   currentProfile.value = profile
-  if (profile.role === 'mekanik') {
-    page.value = 'form'
-  } else {
-    page.value = 'list'
-  }
+  page.value = profile.role === 'mekanik' ? 'form' : 'list'
   flash('Selamat datang, ' + profile.nama)
 }
 
@@ -58,18 +51,14 @@ function flash(m) {
 function onSave(rec) {
   if (editItem.value) {
     const idx = rows.value.findIndex(r => r.id === editItem.value.id)
-    if (idx !== -1) {
-      rows.value[idx] = { ...editItem.value, ...rec }
-    }
+    if (idx !== -1) rows.value[idx] = { ...editItem.value, ...rec }
     editItem.value = null
     flash('Data berhasil diperbarui')
   } else {
     rows.value.unshift({ id: 'INS-' + String(rows.value.length + 1).padStart(4, '0'), ...rec })
     flash('Data berhasil disimpan')
   }
-  if (currentProfile.value?.role !== 'mekanik') {
-    page.value = 'list'
-  }
+  if (currentProfile.value?.role !== 'mekanik') page.value = 'list'
 }
 
 function onEdit(r) {
@@ -81,7 +70,6 @@ async function onDelete(r) {
   if (confirm('Hapus data inspeksi atas nama ' + r.nama + ' (' + r.polisi + ')?')) {
     const profileId = JSON.parse(localStorage.getItem('active_profile'))?.id
     if (!profileId) return
-
     const res = await deleteInspectionRecord(r.id, profileId)
     if (res.success) {
       flash(res.message)
@@ -95,7 +83,7 @@ async function onDelete(r) {
 </script>
 
 <template>
-  <!-- App Shell Terkunci 1 Layar Penuh (Fixed Viewport) -->
+  <!-- Mengunci root seluas 100dvh dengan posisi fixed mutlak -->
   <div class="font-sans antialiased text-slate-800 fixed inset-0 w-full h-[100dvh] overflow-hidden overscroll-none bg-[#F1F5F9] select-none flex flex-col">
     
     <!-- SPLASH SCREEN -->
@@ -136,7 +124,6 @@ async function onDelete(r) {
                 </div>
               </div>
 
-              <!-- MENU SIDEBAR LAPTOP -->
               <nav class="space-y-2">
                 <button
                   v-if="['sa', 'kabeng'].includes(currentProfile.role)"
@@ -169,7 +156,6 @@ async function onDelete(r) {
                   <span>Kedatangan</span>
                 </button>
 
-                <!-- MENU OVI (DESKTOP) -->
                 <div class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-slate-50 to-sky-50/40 border border-dashed border-slate-300 text-slate-400 cursor-not-allowed select-none">
                   <div class="flex items-center gap-3">
                     <div class="p-1.5 rounded-lg bg-slate-200/70 text-slate-500">
@@ -187,7 +173,6 @@ async function onDelete(r) {
               </nav>
             </div>
 
-            <!-- PROFIL & LOGOUT SIDEBAR -->
             <div class="pt-3 border-t border-slate-200 mt-auto">
               <div class="px-1 flex items-center justify-between">
                 <div class="flex items-center gap-2.5 overflow-hidden">
@@ -211,10 +196,10 @@ async function onDelete(r) {
             </div>
           </aside>
 
-          <!-- MAIN CONTENT SHELL -->
+          <!-- MAIN CONTENT SHELL (Diberikan h-full dan overflow-hidden agar membungkus ketat) -->
           <main class="flex-1 bg-white md:rounded-3xl overflow-hidden shadow-sm md:border border-slate-200/95 flex flex-col min-w-0 h-full">
             
-            <!-- MOBILE HEADER (Fixed Top, Bersih Tanpa Lencana SA) -->
+            <!-- MOBILE HEADER -->
             <header class="bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 px-4 py-3 text-white shrink-0 shadow-sm relative overflow-hidden md:hidden">
               <div class="relative z-10 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2.5 overflow-hidden">
@@ -231,7 +216,6 @@ async function onDelete(r) {
                   <span>Keluar</span>
                 </button>
               </div>
-              <div class="absolute -right-6 -bottom-8 w-28 h-28 bg-white/10 rounded-full blur-xl pointer-events-none"></div>
             </header>
 
             <!-- DESKTOP HEADER -->
@@ -245,15 +229,15 @@ async function onDelete(r) {
               </button>
             </header>
 
-            <!-- INTERNAL SCROLLABLE VIEWPORT (Hanya area ini yang scroll, layar luar tetap diam) -->
-            <div class="flex-1 overflow-y-auto overscroll-contain pb-20 md:pb-4 bg-[#F8FAFC]/60">
+            <!-- INTERNAL VIEWPORT YANG BISA DI-SCROLL SENDIRI -->
+            <div class="flex-1 h-full overflow-y-auto overscroll-contain pb-20 md:pb-4 bg-[#F8FAFC]/60">
               <ListView v-if="page === 'list' && ['sa', 'kabeng'].includes(currentProfile.role)" :key="refreshKey" :rows="rows" @detail="sel = $event" @edit="onEdit" @remove="onDelete" />
               <FormView v-else-if="page === 'form'" :initialData="editItem" @save="onSave" />
               <AttendanceViews v-else-if="page === 'attendance'" @detail="sel = $event" />
             </div>
           </main>
 
-          <!-- MOBILE BOTTOM NAVIGATION (Fixed Bottom Bar Modern: Input Form, Kedatangan, OVI) -->
+          <!-- MOBILE BOTTOM NAVIGATION -->
           <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-lg border-t border-slate-200/90 px-3 py-1.5 flex items-center justify-around z-40 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]">
             <button 
               @click="page = 'form'; editItem = null" 
@@ -271,7 +255,6 @@ async function onDelete(r) {
               <span class="text-[10px] tracking-tight">Kedatangan</span>
             </button>
 
-            <!-- MENU OVI (MOBILE) -->
             <div class="flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-slate-400 cursor-not-allowed select-none relative">
               <span class="absolute top-0.5 right-3 text-[7px] font-extrabold bg-gradient-to-r from-amber-500 to-orange-500 text-white px-1.5 py-0.2 rounded-full shadow-2xs">SOON</span>
               <i class="fa-solid fa-lock text-sm text-slate-300"></i>
@@ -281,7 +264,6 @@ async function onDelete(r) {
 
           <DetailModal v-if="sel" :item="sel" @close="sel = null" />
 
-          <!-- TOAST NOTIFICATION -->
           <div v-if="toast" class="fixed bottom-18 md:bottom-6 right-4 left-4 md:left-auto bg-slate-900/95 backdrop-blur-md text-white text-[11px] font-bold px-4 py-3 rounded-2xl shadow-xl flex items-center justify-center md:justify-start gap-2 z-50">
             <i class="fa-solid fa-circle-check text-emerald-400 text-xs"></i>
             <span>{{ toast }}</span>
@@ -294,25 +276,9 @@ async function onDelete(r) {
 </template>
 
 <style scoped>
-.fade-leave-active {
-  transition: opacity 0.35s ease;
-}
-.fade-leave-to {
-  opacity: 0;
-}
-
-.page-transition-enter-active,
-.page-transition-leave-active {
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.page-transition-enter-from {
-  opacity: 0;
-  transform: translateY(6px);
-}
-
-.page-transition-leave-to {
-  opacity: 0;
-  transform: translateY(-6px);
-}
+.fade-leave-active { transition: opacity 0.35s ease; }
+.fade-leave-to { opacity: 0; }
+.page-transition-enter-active, .page-transition-leave-active { transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1); }
+.page-transition-enter-from { opacity: 0; transform: translateY(6px); }
+.page-transition-leave-to { opacity: 0; transform: translateY(-6px); }
 </style>
