@@ -28,7 +28,7 @@ onMounted(() => {
 
   setTimeout(() => {
     isLoading.value = false
-  }, 1200)
+  }, 1000)
 })
 
 function handleLoginSuccess(profile) {
@@ -38,7 +38,7 @@ function handleLoginSuccess(profile) {
   } else {
     page.value = 'list'
   }
-  flash('Login berhasil, selamat datang ' + profile.nama)
+  flash('Selamat datang, ' + profile.nama)
 }
 
 function handleLogout() {
@@ -51,7 +51,7 @@ function handleLogout() {
 }
 
 function flash(m) {
-  toast.value = m;
+  toast.value = m
   setTimeout(() => (toast.value = ''), 2200)
 }
 
@@ -95,23 +95,22 @@ async function onDelete(r) {
 </script>
 
 <template>
-  <!-- Menggunakan fixed inset-0 dan overflow-hidden agar layar terkunci mutlak di HP tanpa bisa digeser -->
-  <div class="font-sans antialiased text-slate-800 fixed inset-0 w-screen h-screen overflow-hidden bg-[#F4F7FC] select-none flex flex-col">
+  <!-- App Shell Terkunci 1 Layar Penuh (Fixed Viewport) -->
+  <div class="font-sans antialiased text-slate-800 fixed inset-0 w-full h-[100dvh] overflow-hidden overscroll-none bg-[#F1F5F9] select-none flex flex-col">
     
     <!-- SPLASH SCREEN -->
     <transition name="fade">
-      <div v-if="isLoading" class="fixed inset-0 z-50 bg-gradient-to-br from-sky-700 via-blue-600 to-indigo-700 flex flex-col items-center justify-center text-white px-4">
-        <div class="text-center space-y-3 animate-pulse">
-          <div class="w-14 h-14 bg-white/20 backdrop-blur-md rounded-2xl border border-white/30 flex items-center justify-center mx-auto shadow-xl">
+      <div v-if="isLoading" class="fixed inset-0 z-50 bg-gradient-to-br from-sky-600 via-blue-600 to-indigo-700 flex flex-col items-center justify-center text-white px-4">
+        <div class="text-center space-y-3">
+          <div class="w-14 h-14 bg-white/15 backdrop-blur-md rounded-2xl border border-white/25 flex items-center justify-center mx-auto shadow-xl">
             <i class="fa-solid fa-car-side text-xl text-white"></i>
           </div>
           <div>
-            <h1 class="text-xl font-extrabold tracking-wider">ASTRA DAIHATSU</h1>
-            <p class="text-[11px] text-sky-100 font-medium mt-0.5">Inspection Report System</p>
+            <h1 class="text-lg font-extrabold tracking-wider">ASTRA DAIHATSU</h1>
+            <p class="text-[11px] text-sky-100 font-medium mt-0.5">Digital Inspection Report</p>
           </div>
-          <div class="pt-4 flex flex-col items-center gap-2">
-            <div class="w-6 h-6 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-            <span class="text-[10px] text-sky-100 font-medium">Memuat Sistem...</span>
+          <div class="pt-3 flex flex-col items-center gap-2">
+            <div class="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
           </div>
         </div>
       </div>
@@ -122,16 +121,16 @@ async function onDelete(r) {
       <transition name="page-transition" mode="out-in">
         <LoginView v-if="!currentProfile" @loginSuccess="handleLoginSuccess" key="login" />
 
-        <div v-else key="app" class="app-layout h-full w-full flex flex-col md:flex-row p-2 md:p-4 gap-3 md:gap-5 overflow-hidden relative">
+        <div v-else key="app" class="h-full w-full flex flex-col md:flex-row md:p-4 md:gap-5 overflow-hidden relative">
 
           <!-- DESKTOP SIDEBAR -->
           <aside class="hidden md:flex w-68 bg-white rounded-3xl p-4.5 flex-col justify-between shadow-sm border border-slate-200/80 shrink-0 h-full">
             <div>
               <div class="mb-6 px-2">
-                <h1 class="font-bold text-slate-900 text-sm tracking-wide">ASTRA DAIHATSU</h1>
-                <div class="flex items-center gap-2 mt-0.5">
-                  <span class="text-[11px] text-slate-500 font-medium">{{ currentProfile.nama }} · {{ currentProfile.kota }}</span>
-                  <span class="px-1.5 py-0.5 text-[8px] font-extrabold uppercase tracking-wider bg-sky-100 text-sky-700 rounded-md">
+                <h1 class="font-extrabold text-slate-900 text-sm tracking-wide">ASTRA DAIHATSU</h1>
+                <div class="flex items-center gap-2 mt-1">
+                  <span class="text-[11px] text-slate-500 font-medium truncate">{{ currentProfile.nama }} · {{ currentProfile.kota }}</span>
+                  <span class="px-1.5 py-0.5 text-[8px] font-extrabold uppercase tracking-wider bg-sky-100 text-sky-700 rounded-md shrink-0">
                     {{ currentProfile.role }}
                   </span>
                 </div>
@@ -144,7 +143,7 @@ async function onDelete(r) {
                   class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all text-left border cursor-pointer"
                   :class="page === 'list' ? 'bg-gradient-to-r from-sky-600 to-blue-600 text-white border-transparent shadow-md shadow-blue-500/20' : 'bg-white text-slate-600 border-slate-200/80 hover:bg-sky-50/60'"
                   @click="page = 'list'; editItem = null">
-                  <div class="p-1 rounded-lg" :class="page === 'list' ? 'bg-white/20' : 'bg-slate-100'">
+                  <div class="p-1.5 rounded-lg" :class="page === 'list' ? 'bg-white/20' : 'bg-slate-100'">
                     <i class="fa-solid fa-layer-group text-xs"></i>
                   </div>
                   <span>Data Inspeksi</span>
@@ -154,7 +153,7 @@ async function onDelete(r) {
                   class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all text-left border cursor-pointer"
                   :class="page === 'form' ? 'bg-gradient-to-r from-sky-600 to-blue-600 text-white border-transparent shadow-md shadow-blue-500/20' : 'bg-white text-slate-600 border-slate-200/80 hover:bg-sky-50/60'"
                   @click="page = 'form'; editItem = null">
-                  <div class="p-1 rounded-lg" :class="page === 'form' ? 'bg-white/20' : 'bg-slate-100'">
+                  <div class="p-1.5 rounded-lg" :class="page === 'form' ? 'bg-white/20' : 'bg-slate-100'">
                     <i class="fa-solid fa-circle-plus text-xs"></i>
                   </div>
                   <span>Input Form</span>
@@ -164,24 +163,24 @@ async function onDelete(r) {
                   class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all text-left border cursor-pointer"
                   :class="page === 'attendance' ? 'bg-gradient-to-r from-sky-600 to-blue-600 text-white border-transparent shadow-md shadow-blue-500/20' : 'bg-white text-slate-600 border-slate-200/80 hover:bg-sky-50/60'"
                   @click="page = 'attendance'">
-                  <div class="p-1 rounded-lg" :class="page === 'attendance' ? 'bg-white/20' : 'bg-slate-100'">
+                  <div class="p-1.5 rounded-lg" :class="page === 'attendance' ? 'bg-white/20' : 'bg-slate-100'">
                     <i class="fa-solid fa-clipboard-user text-xs"></i>
                   </div>
                   <span>Kedatangan</span>
                 </button>
 
                 <!-- MENU OVI (DESKTOP) -->
-                <div class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-slate-50/90 border border-dashed border-slate-300 text-slate-400 cursor-not-allowed select-none opacity-85">
+                <div class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-slate-50 to-sky-50/40 border border-dashed border-slate-300 text-slate-400 cursor-not-allowed select-none">
                   <div class="flex items-center gap-3">
-                    <div class="p-1 rounded-lg bg-slate-200/60 text-slate-400">
-                      <i class="fa-solid fa-lock text-xs"></i>
+                    <div class="p-1.5 rounded-lg bg-slate-200/70 text-slate-500">
+                      <i class="fa-solid fa-sparkles text-xs"></i>
                     </div>
                     <div class="flex flex-col text-left">
                       <span class="text-xs font-bold text-slate-600 leading-tight">OVI</span>
                       <span class="text-[9px] font-medium text-slate-400 leading-tight mt-0.5">Onboard Via Invite</span>
                     </div>
                   </div>
-                  <span class="px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider bg-amber-100 text-amber-700 border border-amber-200 rounded-md">
+                  <span class="px-1.5 py-0.5 text-[8px] font-extrabold uppercase tracking-wider bg-amber-100 text-amber-700 border border-amber-200 rounded-md">
                     Soon
                   </span>
                 </div>
@@ -191,8 +190,8 @@ async function onDelete(r) {
             <!-- PROFIL & LOGOUT SIDEBAR -->
             <div class="pt-3 border-t border-slate-200 mt-auto">
               <div class="px-1 flex items-center justify-between">
-                <div class="flex items-center gap-2.5">
-                  <div class="w-7 h-7 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 flex items-center justify-center font-bold text-xs">
+                <div class="flex items-center gap-2.5 overflow-hidden">
+                  <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-xs">
                     {{ currentProfile.nama.charAt(0) }}
                   </div>
                   <div class="overflow-hidden">
@@ -200,7 +199,7 @@ async function onDelete(r) {
                     <p class="text-[9px] text-slate-500 truncate">{{ currentProfile.email }}</p>
                   </div>
                 </div>
-                <button @click="handleLogout" class="text-slate-400 hover:text-rose-600 transition p-1.5 cursor-pointer" title="Keluar Akun">
+                <button @click="handleLogout" class="text-slate-400 hover:text-rose-600 transition p-1.5 cursor-pointer shrink-0" title="Keluar Akun">
                   <i class="fa-solid fa-right-from-bracket text-xs"></i>
                 </button>
               </div>
@@ -212,73 +211,78 @@ async function onDelete(r) {
             </div>
           </aside>
 
-          <!-- MAIN CONTENT -->
-          <main class="flex-1 bg-white rounded-3xl overflow-hidden shadow-sm border border-slate-200/95 flex flex-col min-w-0 h-full pb-14 md:pb-0">
+          <!-- MAIN CONTENT SHELL -->
+          <main class="flex-1 bg-white md:rounded-3xl overflow-hidden shadow-sm md:border border-slate-200/95 flex flex-col min-w-0 h-full">
             
-            <!-- MOBILE GRADIENT HEADER -->
+            <!-- MOBILE HEADER (Fixed Top, Bersih Tanpa Lencana SA) -->
             <header class="bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 px-4 py-3 text-white shrink-0 shadow-sm relative overflow-hidden md:hidden">
-              <div class="relative z-10 flex items-center justify-between">
-                <div class="overflow-hidden pr-2">
-                  <h1 class="text-xs font-bold tracking-wide truncate">ASTRA DAIHATSU</h1>
-                  <p class="text-[9px] text-sky-100 font-medium truncate mt-0.5">{{ currentProfile.nama }} · {{ currentProfile.kota }}</p>
+              <div class="relative z-10 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 overflow-hidden">
+                  <div class="w-8 h-8 rounded-xl bg-white/15 backdrop-blur-md border border-white/20 flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-car-side text-xs text-white"></i>
+                  </div>
+                  <div class="overflow-hidden">
+                    <h1 class="text-[13px] font-extrabold tracking-wide leading-tight truncate">ASTRA DAIHATSU</h1>
+                    <p class="text-[10px] text-sky-100 font-medium truncate mt-0.5">{{ currentProfile.nama }} · {{ currentProfile.kota }}</p>
+                  </div>
                 </div>
-                <button @click="handleLogout" class="bg-white/20 hover:bg-white/30 text-white px-2 py-1 rounded-xl text-[10px] font-semibold transition flex items-center gap-1 backdrop-blur-sm cursor-pointer shadow-xs shrink-0">
-                  <i class="fa-solid fa-right-from-bracket text-[9px]"></i> Keluar
+                <button @click="handleLogout" class="bg-white/15 hover:bg-white/25 active:scale-95 text-white px-2.5 py-1.5 rounded-xl text-[10px] font-bold transition flex items-center gap-1.5 backdrop-blur-md border border-white/20 cursor-pointer shrink-0">
+                  <i class="fa-solid fa-right-from-bracket text-[10px]"></i>
+                  <span>Keluar</span>
                 </button>
               </div>
+              <div class="absolute -right-6 -bottom-8 w-28 h-28 bg-white/10 rounded-full blur-xl pointer-events-none"></div>
             </header>
 
             <!-- DESKTOP HEADER -->
             <header class="hidden md:flex bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 px-6 py-4 text-white shrink-0 shadow-sm relative overflow-hidden items-center justify-between">
               <div>
-                <h1 class="text-base font-bold tracking-wide">ASTRA DAIHATSU</h1>
+                <h1 class="text-base font-extrabold tracking-wide">ASTRA DAIHATSU</h1>
                 <p class="text-xs text-sky-100 font-medium mt-0.5">{{ currentProfile.nama }} · {{ currentProfile.kota }} · <span class="uppercase font-bold">{{ currentProfile.role }}</span></p>
               </div>
-              <button @click="handleLogout" class="bg-white/20 hover:bg-white/30 text-white px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 backdrop-blur-sm cursor-pointer shadow-xs">
+              <button @click="handleLogout" class="bg-white/20 hover:bg-white/30 text-white px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 backdrop-blur-sm cursor-pointer shadow-xs">
                 <i class="fa-solid fa-right-from-bracket"></i> Keluar
               </button>
             </header>
 
-            <div class="flex-1 overflow-y-auto">
+            <!-- INTERNAL SCROLLABLE VIEWPORT (Hanya area ini yang scroll, layar luar tetap diam) -->
+            <div class="flex-1 overflow-y-auto overscroll-contain pb-20 md:pb-4 bg-[#F8FAFC]/60">
               <ListView v-if="page === 'list' && ['sa', 'kabeng'].includes(currentProfile.role)" :key="refreshKey" :rows="rows" @detail="sel = $event" @edit="onEdit" @remove="onDelete" />
               <FormView v-else-if="page === 'form'" :initialData="editItem" @save="onSave" />
               <AttendanceViews v-else-if="page === 'attendance'" @detail="sel = $event" />
             </div>
           </main>
 
-          <!-- MOBILE BOTTOM NAVIGATION -->
-          <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-1.5 flex items-center justify-around z-40 shadow-lg">
+          <!-- MOBILE BOTTOM NAVIGATION (Fixed Bottom Bar Modern: Input Form, Kedatangan, OVI) -->
+          <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-lg border-t border-slate-200/90 px-3 py-1.5 flex items-center justify-around z-40 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]">
             <button 
-              v-if="['sa', 'kabeng'].includes(currentProfile.role)"
-              @click="page = 'list'; editItem = null" class="flex flex-col items-center gap-0.5 transition-all cursor-pointer py-1 px-2"
-              :class="page === 'list' ? 'text-blue-600 font-extrabold' : 'text-slate-400 font-semibold'">
-              <i class="fa-solid fa-layer-group text-sm"></i>
-              <span class="text-[9px]">Inspeksi</span>
-            </button>
-
-            <button @click="page = 'form'; editItem = null" class="flex flex-col items-center gap-0.5 transition-all cursor-pointer py-1 px-2"
-              :class="page === 'form' ? 'text-blue-600 font-extrabold' : 'text-slate-400 font-semibold'">
+              @click="page = 'form'; editItem = null" 
+              class="flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl transition-all cursor-pointer"
+              :class="page === 'form' ? 'text-blue-600 bg-blue-50/80 font-extrabold' : 'text-slate-400 hover:text-slate-600 font-semibold'">
               <i class="fa-solid fa-circle-plus text-sm"></i>
-              <span class="text-[9px]">Input</span>
+              <span class="text-[10px] tracking-tight">Input Form</span>
             </button>
 
-            <button @click="page = 'attendance'; editItem = null" class="flex flex-col items-center gap-0.5 transition-all cursor-pointer py-1 px-2"
-              :class="page === 'attendance' ? 'text-blue-600 font-extrabold' : 'text-slate-400 font-semibold'">
+            <button 
+              @click="page = 'attendance'; editItem = null" 
+              class="flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl transition-all cursor-pointer"
+              :class="page === 'attendance' ? 'text-blue-600 bg-blue-50/80 font-extrabold' : 'text-slate-400 hover:text-slate-600 font-semibold'">
               <i class="fa-solid fa-clipboard-user text-sm"></i>
-              <span class="text-[9px]">Kedatangan</span>
+              <span class="text-[10px] tracking-tight">Kedatangan</span>
             </button>
 
             <!-- MENU OVI (MOBILE) -->
-            <div class="flex flex-col items-center gap-0.5 text-slate-300 py-1 px-2 cursor-not-allowed select-none relative">
-              <span class="absolute -top-1 right-0 text-[7px] font-bold bg-amber-100 text-amber-700 px-1 rounded">SOON</span>
-              <i class="fa-solid fa-lock text-sm"></i>
-              <span class="text-[9px]">OVI</span>
+            <div class="flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-slate-400 cursor-not-allowed select-none relative">
+              <span class="absolute top-0.5 right-3 text-[7px] font-extrabold bg-gradient-to-r from-amber-500 to-orange-500 text-white px-1.5 py-0.2 rounded-full shadow-2xs">SOON</span>
+              <i class="fa-solid fa-lock text-sm text-slate-300"></i>
+              <span class="text-[10px] font-semibold tracking-tight text-slate-400">OVI</span>
             </div>
           </nav>
 
           <DetailModal v-if="sel" :item="sel" @close="sel = null" />
 
-          <div v-if="toast" class="fixed bottom-16 md:bottom-6 right-4 bg-slate-900 text-white text-[11px] font-bold px-3.5 py-2.5 rounded-2xl shadow-xl flex items-center gap-2 z-50 animate-bounce">
+          <!-- TOAST NOTIFICATION -->
+          <div v-if="toast" class="fixed bottom-18 md:bottom-6 right-4 left-4 md:left-auto bg-slate-900/95 backdrop-blur-md text-white text-[11px] font-bold px-4 py-3 rounded-2xl shadow-xl flex items-center justify-center md:justify-start gap-2 z-50">
             <i class="fa-solid fa-circle-check text-emerald-400 text-xs"></i>
             <span>{{ toast }}</span>
           </div>
@@ -291,7 +295,7 @@ async function onDelete(r) {
 
 <style scoped>
 .fade-leave-active {
-  transition: opacity 0.4s ease;
+  transition: opacity 0.35s ease;
 }
 .fade-leave-to {
   opacity: 0;
@@ -299,16 +303,16 @@ async function onDelete(r) {
 
 .page-transition-enter-active,
 .page-transition-leave-active {
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .page-transition-enter-from {
   opacity: 0;
-  transform: translateY(8px);
+  transform: translateY(6px);
 }
 
 .page-transition-leave-to {
   opacity: 0;
-  transform: translateY(-8px);
+  transform: translateY(-6px);
 }
 </style>
