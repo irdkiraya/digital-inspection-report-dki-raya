@@ -46,13 +46,17 @@ const message = ref({ text: '', type: '' })
 const loading = ref(false)
 const photoList = ref([])
 
-// 3 Pilihan digabung menjadi satu daftar dropdown Service Advisor / Pelaksana
-const advisorsList = [
-  { nama: 'Fatha Arighi' },
-  { nama: 'Achmad Firdaus' },
-  { nama: 'Mekanik DMS' }
-]
+// Pengecekan apakah cabang yang aktif adalah Citra Raya
+const isCabangCitraRaya = computed(() => {
+  if (!activeProfile.value) return false
+  const nama = (activeProfile.value.nama || '').toLowerCase()
+  const kota = (activeProfile.value.kota || '').toLowerCase()
+  const email = (activeProfile.value.email || '').toLowerCase()
+  
+  return nama.includes('citra raya') || kota.includes('citra raya') || email.includes('citraraya')
+})
 
+// Pengecekan apakah cabang yang aktif adalah Serang
 const isCabangSerang = computed(() => {
   if (!activeProfile.value) return false
   const email = (activeProfile.value.email || '').toLowerCase()
@@ -68,6 +72,13 @@ const isCabangSerang = computed(() => {
     username.includes('serang')
   )
 })
+
+// Daftar pilihan SA khusus untuk Cabang Citra Raya
+const citraRayaAdvisors = [
+  { nama: 'Fatha Arighi' },
+  { nama: 'Achmad Firdaus' },
+  { nama: 'Mekanik DMS' }
+]
 
 const branchConfig = computed(() => {
   if (isCabangSerang.value) {
@@ -209,12 +220,19 @@ watch(() => props.initialData, (val) => {
     }))
   } else {
     Object.assign(f, blank())
+    // Set default advisor otomatis jika bukan Citra Raya (misal berdasarkan nama user aktif)
+    if (!isCabangCitraRaya.value && activeProfile.value) {
+      f.advisor = activeProfile.value.nama || ''
+    }
     photoList.value = []
   }
 }, { immediate: true })
 
 const reset = () => { 
   Object.assign(f, blank())
+  if (!isCabangCitraRaya.value && activeProfile.value) {
+    f.advisor = activeProfile.value.nama || ''
+  }
   photoList.value = []
   message.value = { text: '', type: '' }
 }
@@ -335,15 +353,22 @@ async function save() {
           <input v-model="f.nama" required placeholder="Nama customer" class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs" />
         </div>
 
-        <!-- Kolom Pilihan Terpadu (Fatha Arighi, Achmad Firdaus, Mekanik DMS) -->
-        <div class="space-y-1.5">
-          <label class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor / Pelaksana <span class="text-rose-600">*</span></label>
+        <!-- KONDISI KOLOM SERVICE ADVISOR -->
+        <!-- Jika Cabang Citra Raya: Tampilkan pilihan dropdown (Fatha Arighi, Achmad Firdaus, Mekanik DMS) -->
+        <div v-if="isCabangCitraRaya" class="space-y-1.5">
+          <label class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor <span class="text-rose-600">*</span></label>
           <select v-model="f.advisor" required class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs">
-            <option value="" disabled>-- Pilih Opsi --</option>
-            <option v-for="(adv, idx) in advisorsList" :key="idx" :value="adv.nama">
+            <option value="" disabled>-- Pilih Service Advisor --</option>
+            <option v-for="(adv, idx) in citraRayaAdvisors" :key="idx" :value="adv.nama">
               {{ adv.nama }}
             </option>
           </select>
+        </div>
+
+        <!-- Jika Cabang Lain / Serang: Otomatis menggunakan nama user login atau input teks mandiri tanpa dropdown gabungan Citra Raya -->
+        <div v-else class="space-y-1.5">
+          <label class="text-[11px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor / User <span class="text-rose-600">*</span></label>
+          <input v-model="f.advisor" required placeholder="Nama Service Advisor" class="w-full bg-white border border-slate-300 rounded-2xl px-4 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition shadow-2xs" />
         </div>
 
         <!-- Kolom Mekanik -->
