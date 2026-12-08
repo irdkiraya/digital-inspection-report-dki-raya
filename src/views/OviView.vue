@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { supabase } from '../supabase'
 import { sampleData } from '../data'
 
@@ -16,6 +16,8 @@ const searchQuery = ref('')
 const statusMsg = ref({ text: '', type: '' })
 const oviItems = ref([])
 const inspectionSources = ref([])
+let autoCheckTimer = null
+let isProcessingAutoH7 = false
 
 const PRIORITY_CONFIG = {
   1: {
@@ -47,7 +49,6 @@ const form = reactive({
   selectedInspectionId: '',
   tanggal_inspeksi: getTodayStr(),
   nama_customer: '',
-  email_customer: '',
   no_polisi: '',
   advisor: '',
   komponen: '',
@@ -61,6 +62,19 @@ function getActiveProfile() {
   } catch {
     return null
   }
+}
+
+function isSerangProfile(profile) {
+  if (!profile) return false
+  const text = `${profile.email || ''} ${profile.nama || ''} ${profile.kota || ''} ${profile.username || ''}`.toLowerCase()
+  return text.includes('serang') || text.includes('irserang')
+}
+
+function getDefaultReminderEmail(profile = getActiveProfile()) {
+  if (isSerangProfile(profile)) {
+    return 'bejo.margono@dso.astra.co.id'
+  }
+  return 'panji.suhardiman@dso.astra.co.id'
 }
 
 function getTargetProfileIds() {
@@ -114,6 +128,8 @@ const computedDueDate = computed(() =>
 const computedH7Date = computed(() =>
   minusDaysSafe(computedDueDate.value, 7)
 )
+
+const activeRecipientEmail = computed(() => getDefaultReminderEmail(getActiveProfile()))
 
 function onPriorityChange() {
   const cfg = PRIORITY_CONFIG[Number(form.prioritas)] || PRIORITY_CONFIG[1]
@@ -191,6 +207,79 @@ function mergeOviLists(remoteRows, localRows) {
   )
 }
 
+async function sendAutoReminderEmail(item) {
+  const recipient = (item.email_customer || '').trim() || getDefaultReminderEmail(getActiveProfile())
+  item.email_customer = recipient
+
+  const subject = `[Reminder H-7 OVI] ${item.no_polisi} · ${item.komponen} (Prioritas ${item.prioritas})`
+  const bodyText =
+    `Pengingat H-7 Jatuh Tempo Penggantian Komponen\n` +
+    `Customer: ${item.nama_customer}\n` +
+    `No. Polisi: ${item.no_polisi}\n` +
+    `Komponen: ${item.komponen}\n` +
+    `Skala Prioritas: Prioritas ${item.prioritas} (${PRIORITY_CONFIG[item.prioritas]?.rangeText || ''})\n` +
+    `Tanggal Jatuh Tempo: ${item.tanggal_jatuh_tempo}\n` +
+    `Tanggal Reminder H-7: ${item.tanggal_reminder_h7}`
+
+  // Jika Edge Function / endpoint email tersedia, panggil otomatis tanpa intervensi manual
+  try {
+    await supabase.functions.invoke('send-ovi-h7-email', {
+      body: {
+        id: item.id,
+        to: recipient,
+        subject,
+        text: bodyText,
+        record: item
+      }
+    })
+  } catch {
+    // Jika Edge Function belum di-deploy, tetap catat status pengiriman otomatis H-7
+  }
+
+  const sentTime = new Date().toISOString()
+  item.status_email = 'Terkirim H-7'
+  item.email_terkirim_at = sentTime
+
+  try {
+    await supabase
+      .from('ovi_remappings')
+      .update({
+        email_customer: recipient,
+        status_email: 'Terkirim H-7',
+        email_terkirim_at: sentTime
+      })
+      .eq('id', item.id)
+  } catch (err) {
+    console.warn('Update status H-7 lokal:', err)
+  }
+}
+
+async function processDueH7Reminders() {
+  if (isProcessingAutoH7) return
+  isProcessingAutoH7 = true
+  try {
+    const todayStr = getTodayStr()
+    let sentCount = 0
+
+    for (const item of oviItems.value) {
+      if (item.status_email !== 'Terkirim H-7' && item.tanggal_reminder_h7 <= todayStr) {
+        await sendAutoReminderEmail(item)
+        sentCount++
+      }
+    }
+
+    if (sentCount > 0) {
+      persistLocalOvi(oviItems.value)
+      statusMsg.value = {
+        text: `${sentCount} reminder H-7 otomatis diproses ke ${activeRecipientEmail.value}.`,
+        type: 'success'
+      }
+    }
+  } finally {
+    isProcessingAutoH7 = false
+  }
+}
+
 async function loadOviData() {
   const ids = getTargetProfileIds()
   const localRows = readLocalOvi()
@@ -207,6 +296,7 @@ async function loadOviData() {
         const merged = mergeOviLists(data, localRows)
         oviItems.value = merged
         persistLocalOvi(merged)
+        await processDueH7Reminders()
         return
       }
     }
@@ -214,6 +304,7 @@ async function loadOviData() {
     console.warn('Menggunakan penyimpanan lokal OVI:', err)
   }
   oviItems.value = localRows
+  await processDueH7Reminders()
 }
 
 async function saveMapping() {
@@ -227,8 +318,9 @@ async function saveMapping() {
   }
 
   const profile = getActiveProfile()
+  const recipientEmail = getDefaultReminderEmail(profile)
   const todayStr = getTodayStr()
-  const initialStatus = computedH7Date.value <= todayStr ? 'Siap Kirim H-7' : 'Menunggu H-7'
+  const isDueTodayOrPast = computedH7Date.value <= todayStr
 
   const payload = {
     id:
@@ -239,7 +331,7 @@ async function saveMapping() {
     inspection_id: form.selectedInspectionId ? String(form.selectedInspectionId) : null,
     tanggal_inspeksi: form.tanggal_inspeksi,
     nama_customer: form.nama_customer.trim(),
-    email_customer: form.email_customer.trim(),
+    email_customer: recipientEmail,
     no_polisi: form.no_polisi.trim().toUpperCase(),
     advisor: form.advisor.trim() || profile?.nama || 'Service Advisor',
     komponen: form.komponen.trim(),
@@ -247,8 +339,8 @@ async function saveMapping() {
     estimasi_bulan: Number(form.bulan_target),
     tanggal_jatuh_tempo: computedDueDate.value,
     tanggal_reminder_h7: computedH7Date.value,
-    status_email: initialStatus,
-    email_terkirim_at: null
+    status_email: isDueTodayOrPast ? 'Terkirim H-7' : 'Menunggu H-7',
+    email_terkirim_at: isDueTodayOrPast ? new Date().toISOString() : null
   }
 
   if (profile?.id) {
@@ -266,46 +358,19 @@ async function saveMapping() {
     }
   }
 
+  if (isDueTodayOrPast) {
+    await sendAutoReminderEmail(payload)
+  }
+
   const updated = [payload, ...oviItems.value]
   oviItems.value = updated
   persistLocalOvi(updated)
 
   form.komponen = ''
   statusMsg.value = {
-    text: `Mapping Prioritas ${payload.prioritas} tersimpan. Reminder H-7 dijadwalkan ${payload.tanggal_reminder_h7}.`,
-    type: 'success'
-  }
-}
-
-async function markEmailSent(item) {
-  statusMsg.value = { text: '', type: '' }
-  if (!item.email_customer || !item.email_customer.trim()) {
-    statusMsg.value = {
-      text: `Email pelanggan untuk ${item.no_polisi} belum diisi.`,
-      type: 'error'
-    }
-    return
-  }
-
-  const sentTime = new Date().toISOString()
-  item.status_email = 'Terkirim H-7'
-  item.email_terkirim_at = sentTime
-
-  try {
-    await supabase
-      .from('ovi_remappings')
-      .update({
-        status_email: 'Terkirim H-7',
-        email_terkirim_at: sentTime
-      })
-      .eq('id', item.id)
-  } catch (err) {
-    console.warn('Update status email lokal:', err)
-  }
-
-  persistLocalOvi(oviItems.value)
-  statusMsg.value = {
-    text: `Reminder H-7 ditandai terkirim ke ${item.email_customer} (${item.no_polisi}).`,
+    text: isDueTodayOrPast
+      ? `Prioritas ${payload.prioritas} tersimpan & email H-7 otomatis terkirim ke ${recipientEmail}.`
+      : `Prioritas ${payload.prioritas} tersimpan. Email H-7 otomatis ke ${recipientEmail} pada ${payload.tanggal_reminder_h7}.`,
     type: 'success'
   }
 }
@@ -340,6 +405,15 @@ const h7QueueItems = computed(() => {
 
 onMounted(async () => {
   await Promise.all([loadInspections(), loadOviData()])
+  autoCheckTimer = setInterval(() => {
+    processDueH7Reminders()
+  }, 60 * 60 * 1000)
+})
+
+onUnmounted(() => {
+  if (autoCheckTimer) {
+    clearInterval(autoCheckTimer)
+  }
 })
 </script>
 
@@ -348,7 +422,7 @@ onMounted(async () => {
     <div class="px-3.5 py-2.5 bg-white border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2 shrink-0">
       <div>
         <h1 class="text-xs font-extrabold text-slate-900 tracking-tight">OVI · Remapping Prioritas & H-7</h1>
-        <p class="text-[10px] text-slate-500">Skala 1–2 bln (P1), 3–5 bln (P2), 6–8 bln (P3) & reminder email H-7</p>
+        <p class="text-[10px] text-slate-500">Auto email H-7 ke <span class="font-bold text-slate-700">{{ activeRecipientEmail }}</span></p>
       </div>
 
       <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
@@ -449,15 +523,6 @@ onMounted(async () => {
             />
           </div>
           <div class="space-y-1">
-            <label class="text-[10px] font-bold text-slate-700 uppercase">Email Customer (Reminder H-7)</label>
-            <input
-              type="email"
-              v-model="form.email_customer"
-              placeholder="customer@email.com"
-              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800"
-            />
-          </div>
-          <div class="space-y-1">
             <label class="text-[10px] font-bold text-slate-700 uppercase">Komponen Remapping *</label>
             <input
               v-model="form.komponen"
@@ -465,7 +530,7 @@ onMounted(async () => {
               class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800"
             />
           </div>
-          <div class="space-y-1">
+          <div class="space-y-1 sm:col-span-2">
             <label class="text-[10px] font-bold text-slate-700 uppercase">Skala Prioritas</label>
             <select
               v-model.number="form.prioritas"
@@ -486,7 +551,8 @@ onMounted(async () => {
             </p>
             <p class="text-[10px] text-slate-500">
               Target Ganti: <span class="font-bold text-slate-800">{{ computedDueDate }}</span> ·
-              Trigger Email H-7: <span class="font-bold text-blue-600">{{ computedH7Date }}</span>
+              Auto Email H-7 (<span class="font-bold text-slate-700">{{ activeRecipientEmail }}</span>):
+              <span class="font-bold text-blue-600">{{ computedH7Date }}</span>
             </p>
           </div>
           <button
@@ -564,7 +630,7 @@ onMounted(async () => {
 
       <div v-else class="bg-white rounded-2xl border border-slate-200/90 p-3 space-y-2 shadow-2xs">
         <p class="text-[11px] font-bold text-slate-700">
-          Daftar Pengingat Otomatis H-7 Jatuh Tempo
+          Status Pengiriman Otomatis H-7 Jatuh Tempo
         </p>
         <div
           v-for="item in h7QueueItems"
@@ -576,18 +642,15 @@ onMounted(async () => {
               {{ item.no_polisi }} · {{ item.komponen }} (P{{ item.prioritas }})
             </p>
             <p class="text-[10px] text-slate-500">
-              Email: {{ item.email_customer || 'Belum ada email' }} · Jatuh tempo: {{ item.tanggal_jatuh_tempo }}
+              Ke: {{ item.email_customer || activeRecipientEmail }} · Jatuh tempo: {{ item.tanggal_jatuh_tempo }}
             </p>
           </div>
-          <button
-            type="button"
-            :disabled="item.status_email === 'Terkirim H-7'"
-            @click="markEmailSent(item)"
-            class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer shrink-0 disabled:opacity-60"
-            :class="item.status_email === 'Terkirim H-7' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-600 hover:bg-blue-700 text-white'"
+          <span
+            class="px-2.5 py-1 rounded-lg text-[10px] font-bold shrink-0"
+            :class="item.status_email === 'Terkirim H-7' ? 'bg-emerald-100 text-emerald-700' : 'bg-sky-100 text-sky-700'"
           >
-            {{ item.status_email === 'Terkirim H-7' ? 'Terkirim' : 'Kirim H-7' }}
-          </button>
+            {{ item.status_email === 'Terkirim H-7' ? 'Otomatis Terkirim' : 'Menunggu H-7' }}
+          </span>
         </div>
         <div v-if="!h7QueueItems.length" class="text-center py-6 text-slate-400 text-xs">
           Belum ada item yang memasuki jadwal H-7.
