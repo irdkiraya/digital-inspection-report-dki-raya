@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { supabase } from '../supabase'
 import { sampleData } from '../data'
 
@@ -10,36 +10,31 @@ const props = defineProps({
   }
 })
 
-const activeTab = ref('mapping') // 'mapping' | 'recap' | 'h7'
+const activeTab = ref('mapping') // 'mapping' | 'recap'
 const filterPriority = ref('ALL')
 const searchQuery = ref('')
 const statusMsg = ref({ text: '', type: '' })
 const oviItems = ref([])
 const inspectionSources = ref([])
-let autoCheckTimer = null
-let isProcessingAutoH7 = false
 
 const PRIORITY_CONFIG = {
   1: {
     label: 'Prioritas 1',
     rangeText: '1–2 Bulan',
     defaultMonths: 2,
-    badgeClass: 'bg-rose-100 text-rose-700 border-rose-200',
-    desc: 'Wajib diganti 1–2 bulan dari input inspection report'
+    badgeClass: 'bg-rose-100 text-rose-700 border-rose-200'
   },
   2: {
     label: 'Prioritas 2',
     rangeText: '3–5 Bulan',
     defaultMonths: 4,
-    badgeClass: 'bg-amber-100 text-amber-800 border-amber-200',
-    desc: 'Wajib diganti 3–5 bulan dari input inspection report'
+    badgeClass: 'bg-amber-100 text-amber-800 border-amber-200'
   },
   3: {
     label: 'Prioritas 3',
     rangeText: '6–8 Bulan',
     defaultMonths: 7,
-    badgeClass: 'bg-sky-100 text-sky-700 border-sky-200',
-    desc: 'Wajib diganti 6–8 bulan dari input inspection report'
+    badgeClass: 'bg-sky-100 text-sky-700 border-sky-200'
   }
 }
 
@@ -62,19 +57,6 @@ function getActiveProfile() {
   } catch {
     return null
   }
-}
-
-function isSerangProfile(profile) {
-  if (!profile) return false
-  const text = `${profile.email || ''} ${profile.nama || ''} ${profile.kota || ''} ${profile.username || ''}`.toLowerCase()
-  return text.includes('serang') || text.includes('irserang')
-}
-
-function getDefaultReminderEmail(profile = getActiveProfile()) {
-  if (isSerangProfile(profile)) {
-    return 'bejo.margono@dso.astra.co.id'
-  }
-  return 'panji.suhardiman@dso.astra.co.id'
 }
 
 function getTargetProfileIds() {
@@ -114,22 +96,9 @@ function addMonthsSafe(dateStr, monthsToAdd) {
   return formatDateLocal(new Date(targetYear, normalizedMonth, safeDay))
 }
 
-function minusDaysSafe(dateStr, daysToSubtract) {
-  const parts = (dateStr || getTodayStr()).split('-').map(Number)
-  const dt = new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1)
-  dt.setDate(dt.getDate() - Number(daysToSubtract || 7))
-  return formatDateLocal(dt)
-}
-
 const computedDueDate = computed(() =>
   addMonthsSafe(form.tanggal_inspeksi, form.bulan_target)
 )
-
-const computedH7Date = computed(() =>
-  minusDaysSafe(computedDueDate.value, 7)
-)
-
-const activeRecipientEmail = computed(() => getDefaultReminderEmail(getActiveProfile()))
 
 function onPriorityChange() {
   const cfg = PRIORITY_CONFIG[Number(form.prioritas)] || PRIORITY_CONFIG[1]
@@ -203,80 +172,8 @@ function mergeOviLists(remoteRows, localRows) {
     if (r?.id) map.set(String(r.id), r)
   }
   return Array.from(map.values()).sort((a, b) =>
-    String(a.tanggal_reminder_h7 || '').localeCompare(String(b.tanggal_reminder_h7 || ''))
+    String(b.tanggal_inspeksi || '').localeCompare(String(a.tanggal_inspeksi || ''))
   )
-}
-
-async function sendAutoReminderEmail(item) {
-  const recipient = (item.email_customer || '').trim() || getDefaultReminderEmail(getActiveProfile())
-  item.email_customer = recipient
-
-  const subject = `[Reminder H-7 OVI] ${item.no_polisi} · ${item.komponen} (Prioritas ${item.prioritas})`
-  const bodyText =
-    `Pengingat H-7 Jatuh Tempo Penggantian Komponen\n` +
-    `Customer: ${item.nama_customer}\n` +
-    `No. Polisi: ${item.no_polisi}\n` +
-    `Komponen: ${item.komponen}\n` +
-    `Skala Prioritas: Prioritas ${item.prioritas} (${PRIORITY_CONFIG[item.prioritas]?.rangeText || ''})\n` +
-    `Tanggal Jatuh Tempo: ${item.tanggal_jatuh_tempo}\n` +
-    `Tanggal Reminder H-7: ${item.tanggal_reminder_h7}`
-
-  try {
-    await supabase.functions.invoke('send-ovi-h7-email', {
-      body: {
-        id: item.id,
-        to: recipient,
-        subject,
-        text: bodyText,
-        record: item
-      }
-    })
-  } catch {
-    // Tetap perbarui status jika Edge Function belum aktif
-  }
-
-  const sentTime = new Date().toISOString()
-  item.status_email = 'Terkirim H-7'
-  item.email_terkirim_at = sentTime
-
-  try {
-    await supabase
-      .from('ovi_remappings')
-      .update({
-        email_customer: recipient,
-        status_email: 'Terkirim H-7',
-        email_terkirim_at: sentTime
-      })
-      .eq('id', item.id)
-  } catch (err) {
-    console.warn('Update status H-7 lokal:', err)
-  }
-}
-
-async function processDueH7Reminders() {
-  if (isProcessingAutoH7) return
-  isProcessingAutoH7 = true
-  try {
-    const todayStr = getTodayStr()
-    let sentCount = 0
-
-    for (const item of oviItems.value) {
-      if (item.status_email !== 'Terkirim H-7' && item.tanggal_reminder_h7 <= todayStr) {
-        await sendAutoReminderEmail(item)
-        sentCount++
-      }
-    }
-
-    if (sentCount > 0) {
-      persistLocalOvi(oviItems.value)
-      statusMsg.value = {
-        text: `${sentCount} reminder H-7 otomatis diproses ke ${activeRecipientEmail.value}.`,
-        type: 'success'
-      }
-    }
-  } finally {
-    isProcessingAutoH7 = false
-  }
 }
 
 async function loadOviData() {
@@ -289,13 +186,12 @@ async function loadOviData() {
         .from('ovi_remappings')
         .select('*')
         .in('id_profile', ids)
-        .order('tanggal_reminder_h7', { ascending: true })
+        .order('created_at', { ascending: false })
 
       if (!error && Array.isArray(data)) {
         const merged = mergeOviLists(data, localRows)
         oviItems.value = merged
         persistLocalOvi(merged)
-        await processDueH7Reminders()
         return
       }
     }
@@ -303,24 +199,19 @@ async function loadOviData() {
     console.warn('Menggunakan penyimpanan lokal OVI:', err)
   }
   oviItems.value = localRows
-  await processDueH7Reminders()
 }
 
 async function saveMapping() {
   statusMsg.value = { text: '', type: '' }
   if (!form.nama_customer.trim() || !form.no_polisi.trim() || !form.komponen.trim()) {
     statusMsg.value = {
-      text: 'Nama customer, nomor polisi, dan komponen remapping wajib diisi.',
+      text: 'Nama customer, nomor polisi, dan komponen wajib diisi.',
       type: 'error'
     }
     return
   }
 
   const profile = getActiveProfile()
-  const recipientEmail = getDefaultReminderEmail(profile)
-  const todayStr = getTodayStr()
-  const isDueTodayOrPast = computedH7Date.value <= todayStr
-
   const payload = {
     id:
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -330,16 +221,12 @@ async function saveMapping() {
     inspection_id: form.selectedInspectionId ? String(form.selectedInspectionId) : null,
     tanggal_inspeksi: form.tanggal_inspeksi,
     nama_customer: form.nama_customer.trim(),
-    email_customer: recipientEmail,
     no_polisi: form.no_polisi.trim().toUpperCase(),
     advisor: form.advisor.trim() || profile?.nama || 'Service Advisor',
     komponen: form.komponen.trim(),
     prioritas: Number(form.prioritas),
     estimasi_bulan: Number(form.bulan_target),
-    tanggal_jatuh_tempo: computedDueDate.value,
-    tanggal_reminder_h7: computedH7Date.value,
-    status_email: isDueTodayOrPast ? 'Terkirim H-7' : 'Menunggu H-7',
-    email_terkirim_at: isDueTodayOrPast ? new Date().toISOString() : null
+    tanggal_jatuh_tempo: computedDueDate.value
   }
 
   if (profile?.id) {
@@ -357,19 +244,13 @@ async function saveMapping() {
     }
   }
 
-  if (isDueTodayOrPast) {
-    await sendAutoReminderEmail(payload)
-  }
-
   const updated = [payload, ...oviItems.value]
   oviItems.value = updated
   persistLocalOvi(updated)
 
   form.komponen = ''
   statusMsg.value = {
-    text: isDueTodayOrPast
-      ? `Prioritas ${payload.prioritas} tersimpan & email H-7 otomatis terkirim ke ${recipientEmail}.`
-      : `Prioritas ${payload.prioritas} tersimpan. Email H-7 otomatis ke ${recipientEmail} pada ${payload.tanggal_reminder_h7}.`,
+    text: `Prioritas ${payload.prioritas} tersimpan (${payload.no_polisi}).`,
     type: 'success'
   }
 }
@@ -395,80 +276,53 @@ const filteredRecapItems = computed(() => {
   })
 })
 
-const h7QueueItems = computed(() => {
-  const todayStr = getTodayStr()
-  return oviItems.value.filter(
-    (item) => item.tanggal_reminder_h7 <= todayStr || item.status_email === 'Terkirim H-7'
-  )
-})
-
 onMounted(async () => {
   await Promise.all([loadInspections(), loadOviData()])
-  autoCheckTimer = setInterval(() => {
-    processDueH7Reminders()
-  }, 60 * 60 * 1000)
-})
-
-onUnmounted(() => {
-  if (autoCheckTimer) {
-    clearInterval(autoCheckTimer)
-  }
 })
 </script>
 
 <template>
-  <div class="h-full w-full flex flex-col bg-slate-50/70 font-sans overflow-hidden overscroll-none select-none">
+  <div class="h-full max-h-full w-full flex flex-col bg-slate-50/70 font-sans overflow-hidden overscroll-none select-none">
     <div class="px-3 py-2 bg-white border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0">
-      <div class="min-w-0">
-        <h1 class="text-xs font-extrabold text-slate-900 tracking-tight truncate">OVI · Remapping Prioritas & H-7</h1>
-        <p class="text-[10px] text-slate-500 truncate">Auto H-7: <span class="font-bold text-slate-700">{{ activeRecipientEmail }}</span></p>
-      </div>
+      <h1 class="text-xs font-extrabold text-slate-900 tracking-tight truncate">OVI Remapping Prioritas</h1>
 
       <div class="flex items-center gap-1 bg-slate-100 p-0.5 rounded-xl shrink-0">
         <button
           type="button"
           @click="activeTab = 'mapping'"
-          class="px-2 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer"
+          class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer"
           :class="activeTab === 'mapping' ? 'bg-blue-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
         >
-          Mapping
+          Remapping
         </button>
         <button
           type="button"
           @click="activeTab = 'recap'"
-          class="px-2 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer"
+          class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer"
           :class="activeTab === 'recap' ? 'bg-blue-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
         >
           Rekap ({{ recapCounts.total }})
         </button>
-        <button
-          type="button"
-          @click="activeTab = 'h7'"
-          class="px-2 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer"
-          :class="activeTab === 'h7' ? 'bg-blue-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
-        >
-          H-7 ({{ h7QueueItems.length }})
-        </button>
       </div>
     </div>
 
-    <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-2.5 md:p-4 space-y-2">
+    <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-2 md:p-4 space-y-2">
       <div class="grid grid-cols-4 gap-1.5">
-        <div class="bg-white p-2 rounded-xl border border-slate-200/80">
+        <div class="bg-white p-1.5 rounded-xl border border-slate-200/80 text-center">
           <p class="text-[8px] font-bold text-slate-400 uppercase">Total</p>
-          <p class="text-xs font-extrabold text-slate-900 mt-0.5">{{ recapCounts.total }}</p>
+          <p class="text-xs font-extrabold text-slate-900">{{ recapCounts.total }}</p>
         </div>
-        <div class="bg-white p-2 rounded-xl border border-rose-200/80">
+        <div class="bg-white p-1.5 rounded-xl border border-rose-200/80 text-center">
           <p class="text-[8px] font-bold text-rose-600 uppercase">P1 (1–2B)</p>
-          <p class="text-xs font-extrabold text-rose-700 mt-0.5">{{ recapCounts.p1 }}</p>
+          <p class="text-xs font-extrabold text-rose-700">{{ recapCounts.p1 }}</p>
         </div>
-        <div class="bg-white p-2 rounded-xl border border-amber-200/80">
+        <div class="bg-white p-1.5 rounded-xl border border-amber-200/80 text-center">
           <p class="text-[8px] font-bold text-amber-700 uppercase">P2 (3–5B)</p>
-          <p class="text-xs font-extrabold text-amber-800 mt-0.5">{{ recapCounts.p2 }}</p>
+          <p class="text-xs font-extrabold text-amber-800">{{ recapCounts.p2 }}</p>
         </div>
-        <div class="bg-white p-2 rounded-xl border border-sky-200/80">
+        <div class="bg-white p-1.5 rounded-xl border border-sky-200/80 text-center">
           <p class="text-[8px] font-bold text-sky-600 uppercase">P3 (6–8B)</p>
-          <p class="text-xs font-extrabold text-sky-700 mt-0.5">{{ recapCounts.p3 }}</p>
+          <p class="text-xs font-extrabold text-sky-700">{{ recapCounts.p3 }}</p>
         </div>
       </div>
 
@@ -483,11 +337,11 @@ onUnmounted(() => {
 
       <div v-if="activeTab === 'mapping'" class="bg-white rounded-2xl border border-slate-200/90 p-2.5 space-y-2 shadow-2xs">
         <div class="space-y-0.5">
-          <label class="text-[9px] font-bold text-slate-700 uppercase">Sumber Inspection Report</label>
+          <label class="text-[9px] font-bold text-slate-700 uppercase">Inspection Report</label>
           <select
             v-model="form.selectedInspectionId"
             @change="onSelectInspection"
-            class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1 text-[11px] text-slate-800 focus:bg-white focus:outline-none focus:border-blue-600"
+            class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2 py-1 text-[11px] text-slate-800 focus:bg-white focus:outline-none focus:border-blue-600"
           >
             <option value="">-- Pilih Data Inspeksi (Opsional) --</option>
             <option v-for="ins in inspectionSources" :key="ins.id" :value="ins.id">
@@ -496,13 +350,13 @@ onUnmounted(() => {
           </select>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
           <div class="space-y-0.5">
-            <label class="text-[9px] font-bold text-slate-700 uppercase">Tgl Input IR *</label>
+            <label class="text-[9px] font-bold text-slate-700 uppercase">Tgl Input *</label>
             <input
               type="date"
               v-model="form.tanggal_inspeksi"
-              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1 text-[11px] text-slate-800"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2 py-1 text-[11px] text-slate-800"
             />
           </div>
           <div class="space-y-0.5">
@@ -510,7 +364,7 @@ onUnmounted(() => {
             <input
               v-model="form.no_polisi"
               placeholder="B 1234 XYZ"
-              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1 text-[11px] text-slate-800 uppercase"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2 py-1 text-[11px] text-slate-800 uppercase"
             />
           </div>
           <div class="space-y-0.5">
@@ -518,7 +372,7 @@ onUnmounted(() => {
             <input
               v-model="form.nama_customer"
               placeholder="Nama pelanggan"
-              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1 text-[11px] text-slate-800"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2 py-1 text-[11px] text-slate-800"
             />
           </div>
           <div class="space-y-0.5">
@@ -526,7 +380,7 @@ onUnmounted(() => {
             <input
               v-model="form.komponen"
               placeholder="Mis. Kopling"
-              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1 text-[11px] text-slate-800"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2 py-1 text-[11px] text-slate-800"
             />
           </div>
           <div class="space-y-0.5 col-span-2">
@@ -534,7 +388,7 @@ onUnmounted(() => {
             <select
               v-model.number="form.prioritas"
               @change="onPriorityChange"
-              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1 text-[11px] font-bold text-slate-800"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2 py-1 text-[11px] font-bold text-slate-800"
             >
               <option :value="1">Prioritas 1 (1–2 Bulan)</option>
               <option :value="2">Prioritas 2 (3–5 Bulan)</option>
@@ -543,25 +397,19 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2 flex items-center justify-between gap-2 text-[10px]">
-          <div class="space-y-0.5 min-w-0">
-            <p class="font-bold text-slate-800 truncate">{{ PRIORITY_CONFIG[form.prioritas]?.desc }}</p>
-            <p class="text-[9px] text-slate-500 truncate">
-              Jatuh Tempo: <span class="font-bold text-slate-800">{{ computedDueDate }}</span> ·
-              H-7: <span class="font-bold text-blue-600">{{ computedH7Date }}</span>
-            </p>
-          </div>
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <span class="text-[10px] font-bold text-slate-600">Target: {{ computedDueDate }}</span>
           <button
             type="button"
             @click="saveMapping"
-            class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-[10px] shadow-2xs cursor-pointer shrink-0"
+            class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-[11px] shadow-2xs cursor-pointer shrink-0"
           >
             Simpan
           </button>
         </div>
       </div>
 
-      <div v-else-if="activeTab === 'recap'" class="bg-white rounded-2xl border border-slate-200/90 p-2.5 space-y-2 shadow-2xs">
+      <div v-else class="bg-white rounded-2xl border border-slate-200/90 p-2.5 space-y-2 shadow-2xs">
         <div class="flex items-center gap-1.5">
           <input
             v-model="searchQuery"
@@ -586,7 +434,7 @@ onUnmounted(() => {
                 <th class="py-1.5 px-2">Unit</th>
                 <th class="py-1.5 px-2">Komponen</th>
                 <th class="py-1.5 px-2">Prioritas</th>
-                <th class="py-1.5 px-2">H-7 / Status</th>
+                <th class="py-1.5 px-2">Target</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 text-[10px]">
@@ -604,52 +452,17 @@ onUnmounted(() => {
                     P{{ item.prioritas }}
                   </span>
                 </td>
-                <td class="py-1.5 px-2">
-                  <span class="font-bold text-slate-700 block">{{ item.tanggal_reminder_h7 }}</span>
-                  <span
-                    class="text-[9px] font-bold"
-                    :class="item.status_email === 'Terkirim H-7' ? 'text-emerald-600' : 'text-blue-600'"
-                  >
-                    {{ item.status_email }}
-                  </span>
+                <td class="py-1.5 px-2 font-bold text-slate-700">
+                  {{ item.tanggal_jatuh_tempo }}
                 </td>
               </tr>
               <tr v-if="!filteredRecapItems.length">
                 <td colspan="4" class="text-center py-4 text-slate-400 text-[10px]">
-                  Belum ada data rekapan OVI.
+                  Belum ada data rekapan.
                 </td>
               </tr>
             </tbody>
           </table>
-        </div>
-      </div>
-
-      <div v-else class="bg-white rounded-2xl border border-slate-200/90 p-2.5 space-y-1.5 shadow-2xs">
-        <p class="text-[10px] font-bold text-slate-700">
-          Status Pengiriman Otomatis H-7 Jatuh Tempo
-        </p>
-        <div
-          v-for="item in h7QueueItems"
-          :key="item.id"
-          class="p-2 rounded-xl border border-slate-200/80 bg-slate-50/60 flex items-center justify-between gap-2 text-[10px]"
-        >
-          <div class="min-w-0">
-            <p class="font-extrabold text-slate-900 truncate">
-              {{ item.no_polisi }} · {{ item.komponen }} (P{{ item.prioritas }})
-            </p>
-            <p class="text-[9px] text-slate-500 truncate">
-              Ke: {{ item.email_customer || activeRecipientEmail }} · Tempo: {{ item.tanggal_jatuh_tempo }}
-            </p>
-          </div>
-          <span
-            class="px-2 py-0.5 rounded-lg text-[9px] font-bold shrink-0"
-            :class="item.status_email === 'Terkirim H-7' ? 'bg-emerald-100 text-emerald-700' : 'bg-sky-100 text-sky-700'"
-          >
-            {{ item.status_email === 'Terkirim H-7' ? 'Otomatis Terkirim' : 'Menunggu H-7' }}
-          </span>
-        </div>
-        <div v-if="!h7QueueItems.length" class="text-center py-4 text-slate-400 text-[10px]">
-          Belum ada item yang memasuki jadwal H-7.
         </div>
       </div>
     </div>
