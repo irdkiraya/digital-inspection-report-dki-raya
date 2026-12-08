@@ -1,17 +1,41 @@
 <script setup>
-import { computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { rp, fd, total, exportPdf, isCabangSerangProfile } from '../utils'
 import { fetchAdvisorsByProfile } from '../services/inspectionsServicesSupabase'
+import { findOviMappingForRecord, buildPdfOviFooterNote } from '../services/oviReportService'
 
 const props = defineProps({ item: Object })
 defineEmits(['close'])
 
+const oviMapping = ref(null)
+
 // Konfigurasi dinamis diskon & rekening untuk tampilan Detail Modal
 const isSerang = computed(() => isCabangSerangProfile())
-const diskonJasa = computed(() => (isSerang.value ? '10%' : '10%'))
+const diskonJasa = computed(() => (isSerang.value ? '10%' : '15%'))
 const noRekeningBca = computed(() => (isSerang.value ? '093.3022533' : '764.361.9999'))
 
-// Fungsi handle export PDF dinamis berdasarkan profil cabang
+// Catatan prioritas hanya muncul jika SA menginput OVI
+const oviPriorityNote = computed(() =>
+  buildPdfOviFooterNote(props.item || {}, oviMapping.value)
+)
+
+async function loadOviForItem(rec) {
+  if (!rec) {
+    oviMapping.value = null
+    return
+  }
+  oviMapping.value = await findOviMappingForRecord(rec)
+}
+
+watch(
+  () => props.item,
+  (newItem) => {
+    loadOviForItem(newItem)
+  },
+  { immediate: true }
+)
+
+// Fungsi handle export PDF dinamis berdasarkan profil cabang & data OVI
 async function handleExportPdf() {
   let advisors = []
   try {
@@ -24,7 +48,11 @@ async function handleExportPdf() {
     console.error('Gagal memuat data advisor untuk PDF:', err)
   }
 
-  exportPdf(props.item, advisors)
+  const payloadForPdf = oviPriorityNote.value
+    ? { ...props.item, oviPriorityNote: oviPriorityNote.value, oviData: oviMapping.value }
+    : props.item
+
+  exportPdf(payloadForPdf, advisors)
 }
 </script>
 
@@ -119,6 +147,9 @@ async function handleExportPdf() {
           <div class="space-y-1">
             <p>Bawa kembali form ini & lakukan booking H-2 untuk mendapatkan diskon jasa <strong>{{ diskonJasa }}</strong>.</p>
             <p class="text-[11px] text-amber-800">Rekening BCA An. PT. Astra International Tbk — No. Rekening: <strong>{{ noRekeningBca }}</strong></p>
+            <p v-if="oviPriorityNote" class="text-[11px] font-semibold text-amber-950 pt-1 border-t border-amber-200/80">
+              {{ oviPriorityNote }}
+            </p>
           </div>
         </div>
 
