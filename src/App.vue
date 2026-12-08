@@ -84,10 +84,8 @@ async function onDelete(r) {
 </script>
 
 <template>
-  <!-- Mengunci root seluas 100dvh dengan posisi fixed mutlak -->
-  <div class="font-sans antialiased text-slate-800 fixed inset-0 w-full h-[100dvh] overflow-hidden overscroll-none bg-[#F1F5F9] select-none flex flex-col">
+  <div class="font-sans antialiased text-slate-800 fixed inset-0 w-full h-[100dvh] overflow-hidden overscroll-none touch-none bg-[#F1F5F9] select-none flex flex-col">
     
-    <!-- SPLASH SCREEN -->
     <transition name="fade">
       <div v-if="isLoading" class="fixed inset-0 z-50 bg-gradient-to-br from-sky-600 via-blue-600 to-indigo-700 flex flex-col items-center justify-center text-white px-4">
         <div class="text-center space-y-3">
@@ -105,14 +103,12 @@ async function onDelete(r) {
       </div>
     </transition>
 
-    <!-- KONTROL UTAMA -->
-    <div class="flex-1 w-full h-full overflow-hidden relative flex flex-col">
+    <div class="flex-1 min-h-0 w-full overflow-hidden relative flex flex-col">
       <transition name="page-transition" mode="out-in">
         <LoginView v-if="!currentProfile" @loginSuccess="handleLoginSuccess" key="login" />
 
         <div v-else key="app" class="h-full w-full flex flex-col md:flex-row md:p-4 md:gap-5 overflow-hidden relative">
 
-          <!-- DESKTOP SIDEBAR -->
           <aside class="hidden md:flex w-68 bg-white rounded-3xl p-4.5 flex-col justify-between shadow-sm border border-slate-200/80 shrink-0 h-full">
             <div>
               <div class="mb-6 px-2">
@@ -201,10 +197,8 @@ async function onDelete(r) {
             </div>
           </aside>
 
-          <!-- MAIN CONTENT SHELL -->
-          <main class="flex-1 bg-white md:rounded-3xl overflow-hidden shadow-sm md:border border-slate-200/95 flex flex-col min-w-0 h-full">
+          <main class="flex-1 min-h-0 bg-white md:rounded-3xl overflow-hidden shadow-sm md:border border-slate-200/95 flex flex-col min-w-0 h-full">
             
-            <!-- MOBILE HEADER -->
             <header class="bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 px-4 py-3 text-white shrink-0 shadow-sm relative overflow-hidden md:hidden">
               <div class="relative z-10 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2.5 overflow-hidden">
@@ -223,7 +217,6 @@ async function onDelete(r) {
               </div>
             </header>
 
-            <!-- DESKTOP HEADER -->
             <header class="hidden md:flex bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 px-6 py-4 text-white shrink-0 shadow-sm relative overflow-hidden items-center justify-between">
               <div>
                 <h1 class="text-base font-extrabold tracking-wide">ASTRA DAIHATSU</h1>
@@ -234,8 +227,7 @@ async function onDelete(r) {
               </button>
             </header>
 
-            <!-- INTERNAL VIEWPORT YANG BISA DI-SCROLL SENDIRI -->
-            <div class="flex-1 h-full overflow-y-auto overscroll-contain pb-20 md:pb-4 bg-[#F8FAFC]/60">
+            <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y pb-20 md:pb-4 bg-[#F8FAFC]/60">
               <ListView v-if="page === 'list' && ['sa', 'kabeng'].includes(currentProfile.role)" :key="refreshKey" :rows="rows" @detail="sel = $event" @edit="onEdit" @remove="onDelete" />
               <FormView v-else-if="page === 'form'" :initialData="editItem" @save="onSave" />
               <AttendanceViews v-else-if="page === 'attendance'" @detail="sel = $event" />
@@ -243,7 +235,6 @@ async function onDelete(r) {
             </div>
           </main>
 
-          <!-- MOBILE BOTTOM NAVIGATION -->
           <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-lg border-t border-slate-200/90 px-3 py-1.5 flex items-center justify-around z-40 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]">
             <button 
               type="button"

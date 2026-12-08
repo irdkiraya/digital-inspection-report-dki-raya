@@ -417,7 +417,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="fixed inset-0 md:static h-[100dvh] md:h-full w-full flex flex-col bg-slate-50/70 font-sans overflow-hidden overscroll-none select-none pb-14 md:pb-0">
+  <div class="h-full w-full flex flex-col bg-slate-50/70 font-sans overflow-hidden overscroll-none select-none">
     <div class="px-3 py-2 bg-white border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0">
       <div class="min-w-0">
         <h1 class="text-xs font-extrabold text-slate-900 tracking-tight truncate">OVI · Remapping Prioritas & H-7</h1>
@@ -452,7 +452,7 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <div class="flex-1 overflow-y-auto overscroll-contain p-2.5 md:p-4 space-y-2">
+    <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-2.5 md:p-4 space-y-2">
       <div class="grid grid-cols-4 gap-1.5">
         <div class="bg-white p-2 rounded-xl border border-slate-200/80">
           <p class="text-[8px] font-bold text-slate-400 uppercase">Total</p>
