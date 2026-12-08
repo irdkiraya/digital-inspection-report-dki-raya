@@ -221,7 +221,6 @@ async function sendAutoReminderEmail(item) {
     `Tanggal Jatuh Tempo: ${item.tanggal_jatuh_tempo}\n` +
     `Tanggal Reminder H-7: ${item.tanggal_reminder_h7}`
 
-  // Jika Edge Function / endpoint email tersedia, panggil otomatis tanpa intervensi manual
   try {
     await supabase.functions.invoke('send-ovi-h7-email', {
       body: {
@@ -233,7 +232,7 @@ async function sendAutoReminderEmail(item) {
       }
     })
   } catch {
-    // Jika Edge Function belum di-deploy, tetap catat status pengiriman otomatis H-7
+    // Tetap perbarui status jika Edge Function belum aktif
   }
 
   const sentTime = new Date().toISOString()
@@ -418,18 +417,18 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="h-full w-full flex flex-col bg-slate-50/60 font-sans overflow-hidden select-none">
-    <div class="px-3.5 py-2.5 bg-white border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2 shrink-0">
-      <div>
-        <h1 class="text-xs font-extrabold text-slate-900 tracking-tight">OVI · Remapping Prioritas & H-7</h1>
-        <p class="text-[10px] text-slate-500">Auto email H-7 ke <span class="font-bold text-slate-700">{{ activeRecipientEmail }}</span></p>
+  <div class="fixed inset-0 md:static h-[100dvh] md:h-full w-full flex flex-col bg-slate-50/70 font-sans overflow-hidden overscroll-none select-none pb-14 md:pb-0">
+    <div class="px-3 py-2 bg-white border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0">
+      <div class="min-w-0">
+        <h1 class="text-xs font-extrabold text-slate-900 tracking-tight truncate">OVI · Remapping Prioritas & H-7</h1>
+        <p class="text-[10px] text-slate-500 truncate">Auto H-7: <span class="font-bold text-slate-700">{{ activeRecipientEmail }}</span></p>
       </div>
 
-      <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+      <div class="flex items-center gap-1 bg-slate-100 p-0.5 rounded-xl shrink-0">
         <button
           type="button"
           @click="activeTab = 'mapping'"
-          class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer"
+          class="px-2 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer"
           :class="activeTab === 'mapping' ? 'bg-blue-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
         >
           Mapping
@@ -437,15 +436,15 @@ onUnmounted(() => {
         <button
           type="button"
           @click="activeTab = 'recap'"
-          class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer"
+          class="px-2 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer"
           :class="activeTab === 'recap' ? 'bg-blue-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
         >
-          Rekapan ({{ recapCounts.total }})
+          Rekap ({{ recapCounts.total }})
         </button>
         <button
           type="button"
           @click="activeTab = 'h7'"
-          class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer"
+          class="px-2 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer"
           :class="activeTab === 'h7' ? 'bg-blue-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
         >
           H-7 ({{ h7QueueItems.length }})
@@ -453,42 +452,42 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <div class="flex-1 overflow-y-auto overscroll-contain p-3 md:p-5 space-y-3">
-      <div class="grid grid-cols-4 gap-2">
-        <div class="bg-white p-2.5 rounded-2xl border border-slate-200/80">
-          <p class="text-[9px] font-bold text-slate-400 uppercase">Total OVI</p>
-          <p class="text-sm font-extrabold text-slate-900 mt-0.5">{{ recapCounts.total }}</p>
+    <div class="flex-1 overflow-y-auto overscroll-contain p-2.5 md:p-4 space-y-2">
+      <div class="grid grid-cols-4 gap-1.5">
+        <div class="bg-white p-2 rounded-xl border border-slate-200/80">
+          <p class="text-[8px] font-bold text-slate-400 uppercase">Total</p>
+          <p class="text-xs font-extrabold text-slate-900 mt-0.5">{{ recapCounts.total }}</p>
         </div>
-        <div class="bg-white p-2.5 rounded-2xl border border-rose-200/80">
-          <p class="text-[9px] font-bold text-rose-600 uppercase">P1 (1–2 Bln)</p>
-          <p class="text-sm font-extrabold text-rose-700 mt-0.5">{{ recapCounts.p1 }}</p>
+        <div class="bg-white p-2 rounded-xl border border-rose-200/80">
+          <p class="text-[8px] font-bold text-rose-600 uppercase">P1 (1–2B)</p>
+          <p class="text-xs font-extrabold text-rose-700 mt-0.5">{{ recapCounts.p1 }}</p>
         </div>
-        <div class="bg-white p-2.5 rounded-2xl border border-amber-200/80">
-          <p class="text-[9px] font-bold text-amber-700 uppercase">P2 (3–5 Bln)</p>
-          <p class="text-sm font-extrabold text-amber-800 mt-0.5">{{ recapCounts.p2 }}</p>
+        <div class="bg-white p-2 rounded-xl border border-amber-200/80">
+          <p class="text-[8px] font-bold text-amber-700 uppercase">P2 (3–5B)</p>
+          <p class="text-xs font-extrabold text-amber-800 mt-0.5">{{ recapCounts.p2 }}</p>
         </div>
-        <div class="bg-white p-2.5 rounded-2xl border border-sky-200/80">
-          <p class="text-[9px] font-bold text-sky-600 uppercase">P3 (6–8 Bln)</p>
-          <p class="text-sm font-extrabold text-sky-700 mt-0.5">{{ recapCounts.p3 }}</p>
+        <div class="bg-white p-2 rounded-xl border border-sky-200/80">
+          <p class="text-[8px] font-bold text-sky-600 uppercase">P3 (6–8B)</p>
+          <p class="text-xs font-extrabold text-sky-700 mt-0.5">{{ recapCounts.p3 }}</p>
         </div>
       </div>
 
       <div
         v-if="statusMsg.text"
-        class="p-2.5 rounded-xl border text-[11px] font-bold flex items-center gap-2"
+        class="p-2 rounded-xl border text-[10px] font-bold flex items-center gap-1.5"
         :class="statusMsg.type === 'error' ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-emerald-50 border-emerald-200 text-emerald-800'"
       >
         <i :class="statusMsg.type === 'error' ? 'fa-solid fa-circle-exclamation' : 'fa-solid fa-circle-check'"></i>
         <span>{{ statusMsg.text }}</span>
       </div>
 
-      <div v-if="activeTab === 'mapping'" class="bg-white rounded-2xl border border-slate-200/90 p-3.5 space-y-3 shadow-2xs">
-        <div class="space-y-1">
-          <label class="text-[10px] font-bold text-slate-700 uppercase">Ambil dari Inspection Report</label>
+      <div v-if="activeTab === 'mapping'" class="bg-white rounded-2xl border border-slate-200/90 p-2.5 space-y-2 shadow-2xs">
+        <div class="space-y-0.5">
+          <label class="text-[9px] font-bold text-slate-700 uppercase">Sumber Inspection Report</label>
           <select
             v-model="form.selectedInspectionId"
             @change="onSelectInspection"
-            class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-600"
+            class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1 text-[11px] text-slate-800 focus:bg-white focus:outline-none focus:border-blue-600"
           >
             <option value="">-- Pilih Data Inspeksi (Opsional) --</option>
             <option v-for="ins in inspectionSources" :key="ins.id" :value="ins.id">
@@ -497,45 +496,45 @@ onUnmounted(() => {
           </select>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          <div class="space-y-1">
-            <label class="text-[10px] font-bold text-slate-700 uppercase">Tanggal Input IR *</label>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <div class="space-y-0.5">
+            <label class="text-[9px] font-bold text-slate-700 uppercase">Tgl Input IR *</label>
             <input
               type="date"
               v-model="form.tanggal_inspeksi"
-              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1 text-[11px] text-slate-800"
             />
           </div>
-          <div class="space-y-1">
-            <label class="text-[10px] font-bold text-slate-700 uppercase">No. Polisi *</label>
+          <div class="space-y-0.5">
+            <label class="text-[9px] font-bold text-slate-700 uppercase">No. Polisi *</label>
             <input
               v-model="form.no_polisi"
               placeholder="B 1234 XYZ"
-              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 uppercase"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1 text-[11px] text-slate-800 uppercase"
             />
           </div>
-          <div class="space-y-1">
-            <label class="text-[10px] font-bold text-slate-700 uppercase">Nama Customer *</label>
+          <div class="space-y-0.5">
+            <label class="text-[9px] font-bold text-slate-700 uppercase">Customer *</label>
             <input
               v-model="form.nama_customer"
               placeholder="Nama pelanggan"
-              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1 text-[11px] text-slate-800"
             />
           </div>
-          <div class="space-y-1">
-            <label class="text-[10px] font-bold text-slate-700 uppercase">Komponen Remapping *</label>
+          <div class="space-y-0.5">
+            <label class="text-[9px] font-bold text-slate-700 uppercase">Komponen *</label>
             <input
               v-model="form.komponen"
-              placeholder="Contoh: Kampas Kopling"
-              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800"
+              placeholder="Mis. Kopling"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1 text-[11px] text-slate-800"
             />
           </div>
-          <div class="space-y-1 sm:col-span-2">
-            <label class="text-[10px] font-bold text-slate-700 uppercase">Skala Prioritas</label>
+          <div class="space-y-0.5 col-span-2">
+            <label class="text-[9px] font-bold text-slate-700 uppercase">Skala Prioritas</label>
             <select
               v-model.number="form.prioritas"
               @change="onPriorityChange"
-              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-800"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1 text-[11px] font-bold text-slate-800"
             >
               <option :value="1">Prioritas 1 (1–2 Bulan)</option>
               <option :value="2">Prioritas 2 (3–5 Bulan)</option>
@@ -544,74 +543,71 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <div class="space-y-0.5">
-            <p class="font-bold text-slate-800">
-              {{ PRIORITY_CONFIG[form.prioritas]?.desc }}
-            </p>
-            <p class="text-[10px] text-slate-500">
-              Target Ganti: <span class="font-bold text-slate-800">{{ computedDueDate }}</span> ·
-              Auto Email H-7 (<span class="font-bold text-slate-700">{{ activeRecipientEmail }}</span>):
-              <span class="font-bold text-blue-600">{{ computedH7Date }}</span>
+        <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2 flex items-center justify-between gap-2 text-[10px]">
+          <div class="space-y-0.5 min-w-0">
+            <p class="font-bold text-slate-800 truncate">{{ PRIORITY_CONFIG[form.prioritas]?.desc }}</p>
+            <p class="text-[9px] text-slate-500 truncate">
+              Jatuh Tempo: <span class="font-bold text-slate-800">{{ computedDueDate }}</span> ·
+              H-7: <span class="font-bold text-blue-600">{{ computedH7Date }}</span>
             </p>
           </div>
           <button
             type="button"
             @click="saveMapping"
-            class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs shadow-xs cursor-pointer"
+            class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-[10px] shadow-2xs cursor-pointer shrink-0"
           >
-            Simpan Remapping
+            Simpan
           </button>
         </div>
       </div>
 
-      <div v-else-if="activeTab === 'recap'" class="bg-white rounded-2xl border border-slate-200/90 p-3 space-y-2.5 shadow-2xs">
-        <div class="flex flex-wrap items-center justify-between gap-2">
+      <div v-else-if="activeTab === 'recap'" class="bg-white rounded-2xl border border-slate-200/90 p-2.5 space-y-2 shadow-2xs">
+        <div class="flex items-center gap-1.5">
           <input
             v-model="searchQuery"
             placeholder="Cari nopol, nama, komponen..."
-            class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-1 text-xs text-slate-800 flex-1 min-w-44"
+            class="bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1 text-[11px] text-slate-800 flex-1 min-w-0"
           />
           <select
             v-model="filterPriority"
-            class="bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1 text-xs font-bold text-slate-700"
+            class="bg-slate-50 border border-slate-300 rounded-xl px-2 py-1 text-[10px] font-bold text-slate-700 shrink-0"
           >
-            <option value="ALL">Semua Prioritas</option>
-            <option value="1">Prioritas 1 (1–2 Bln)</option>
-            <option value="2">Prioritas 2 (3–5 Bln)</option>
-            <option value="3">Prioritas 3 (6–8 Bln)</option>
+            <option value="ALL">Semua</option>
+            <option value="1">P1</option>
+            <option value="2">P2</option>
+            <option value="3">P3</option>
           </select>
         </div>
 
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse">
             <thead>
-              <tr class="bg-slate-100/80 border-b border-slate-200 text-[10px] font-bold text-slate-700 uppercase">
-                <th class="py-2 px-3">Unit & Customer</th>
-                <th class="py-2 px-3">Komponen</th>
-                <th class="py-2 px-3">Prioritas</th>
-                <th class="py-2 px-3">H-7 / Status</th>
+              <tr class="bg-slate-100/80 border-b border-slate-200 text-[9px] font-bold text-slate-700 uppercase">
+                <th class="py-1.5 px-2">Unit</th>
+                <th class="py-1.5 px-2">Komponen</th>
+                <th class="py-1.5 px-2">Prioritas</th>
+                <th class="py-1.5 px-2">H-7 / Status</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-slate-100 text-[11px]">
+            <tbody class="divide-y divide-slate-100 text-[10px]">
               <tr v-for="item in filteredRecapItems" :key="item.id">
-                <td class="py-2 px-3">
+                <td class="py-1.5 px-2">
                   <span class="font-extrabold text-slate-900">{{ item.no_polisi }}</span>
-                  <span class="text-slate-500 block text-[10px]">{{ item.nama_customer }}</span>
+                  <span class="text-slate-500 block text-[9px]">{{ item.nama_customer }}</span>
                 </td>
-                <td class="py-2 px-3 font-semibold text-slate-800">{{ item.komponen }}</td>
-                <td class="py-2 px-3">
+                <td class="py-1.5 px-2 font-semibold text-slate-800">{{ item.komponen }}</td>
+                <td class="py-1.5 px-2">
                   <span
-                    class="px-2 py-0.5 rounded-lg border text-[10px] font-bold inline-block"
+                    class="px-1.5 py-0.5 rounded-md border text-[9px] font-bold inline-block"
                     :class="PRIORITY_CONFIG[item.prioritas]?.badgeClass"
                   >
-                    P{{ item.prioritas }} ({{ PRIORITY_CONFIG[item.prioritas]?.rangeText }})
+                    P{{ item.prioritas }}
                   </span>
                 </td>
-                <td class="py-2 px-3">
+                <td class="py-1.5 px-2">
                   <span class="font-bold text-slate-700 block">{{ item.tanggal_reminder_h7 }}</span>
                   <span
-                    class="text-[10px] font-bold"
+                    class="text-[9px] font-bold"
                     :class="item.status_email === 'Terkirim H-7' ? 'text-emerald-600' : 'text-blue-600'"
                   >
                     {{ item.status_email }}
@@ -619,7 +615,7 @@ onUnmounted(() => {
                 </td>
               </tr>
               <tr v-if="!filteredRecapItems.length">
-                <td colspan="4" class="text-center py-6 text-slate-400 text-xs">
+                <td colspan="4" class="text-center py-4 text-slate-400 text-[10px]">
                   Belum ada data rekapan OVI.
                 </td>
               </tr>
@@ -628,31 +624,31 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <div v-else class="bg-white rounded-2xl border border-slate-200/90 p-3 space-y-2 shadow-2xs">
-        <p class="text-[11px] font-bold text-slate-700">
+      <div v-else class="bg-white rounded-2xl border border-slate-200/90 p-2.5 space-y-1.5 shadow-2xs">
+        <p class="text-[10px] font-bold text-slate-700">
           Status Pengiriman Otomatis H-7 Jatuh Tempo
         </p>
         <div
           v-for="item in h7QueueItems"
           :key="item.id"
-          class="p-2.5 rounded-xl border border-slate-200/80 bg-slate-50/60 flex items-center justify-between gap-2 text-[11px]"
+          class="p-2 rounded-xl border border-slate-200/80 bg-slate-50/60 flex items-center justify-between gap-2 text-[10px]"
         >
-          <div>
-            <p class="font-extrabold text-slate-900">
+          <div class="min-w-0">
+            <p class="font-extrabold text-slate-900 truncate">
               {{ item.no_polisi }} · {{ item.komponen }} (P{{ item.prioritas }})
             </p>
-            <p class="text-[10px] text-slate-500">
-              Ke: {{ item.email_customer || activeRecipientEmail }} · Jatuh tempo: {{ item.tanggal_jatuh_tempo }}
+            <p class="text-[9px] text-slate-500 truncate">
+              Ke: {{ item.email_customer || activeRecipientEmail }} · Tempo: {{ item.tanggal_jatuh_tempo }}
             </p>
           </div>
           <span
-            class="px-2.5 py-1 rounded-lg text-[10px] font-bold shrink-0"
+            class="px-2 py-0.5 rounded-lg text-[9px] font-bold shrink-0"
             :class="item.status_email === 'Terkirim H-7' ? 'bg-emerald-100 text-emerald-700' : 'bg-sky-100 text-sky-700'"
           >
             {{ item.status_email === 'Terkirim H-7' ? 'Otomatis Terkirim' : 'Menunggu H-7' }}
           </span>
         </div>
-        <div v-if="!h7QueueItems.length" class="text-center py-6 text-slate-400 text-xs">
+        <div v-if="!h7QueueItems.length" class="text-center py-4 text-slate-400 text-[10px]">
           Belum ada item yang memasuki jadwal H-7.
         </div>
       </div>
