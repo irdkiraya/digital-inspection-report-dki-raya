@@ -4,6 +4,7 @@ import ListView from './views/ListView.vue'
 import FormView from './views/FormView.vue'
 import LoginView from './views/LoginView.vue'
 import AttendanceViews from './views/AttendanceViews.vue'
+import OviView from './views/OviView.vue'
 import DetailModal from './components/DetailModal.vue'
 import { deleteInspectionRecord } from './services/inspectionsServicesSupabase.js'
 import { sampleData } from './data'
@@ -126,6 +127,7 @@ async function onDelete(r) {
 
               <nav class="space-y-2">
                 <button
+                  type="button"
                   v-if="['sa', 'kabeng'].includes(currentProfile.role)"
                   class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all text-left border cursor-pointer"
                   :class="page === 'list' ? 'bg-gradient-to-r from-sky-600 to-blue-600 text-white border-transparent shadow-md shadow-blue-500/20' : 'bg-white text-slate-600 border-slate-200/80 hover:bg-sky-50/60'"
@@ -137,6 +139,7 @@ async function onDelete(r) {
                 </button>
 
                 <button
+                  type="button"
                   class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all text-left border cursor-pointer"
                   :class="page === 'form' ? 'bg-gradient-to-r from-sky-600 to-blue-600 text-white border-transparent shadow-md shadow-blue-500/20' : 'bg-white text-slate-600 border-slate-200/80 hover:bg-sky-50/60'"
                   @click="page = 'form'; editItem = null">
@@ -147,29 +150,31 @@ async function onDelete(r) {
                 </button>
 
                 <button
+                  type="button"
                   class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all text-left border cursor-pointer"
                   :class="page === 'attendance' ? 'bg-gradient-to-r from-sky-600 to-blue-600 text-white border-transparent shadow-md shadow-blue-500/20' : 'bg-white text-slate-600 border-slate-200/80 hover:bg-sky-50/60'"
-                  @click="page = 'attendance'">
+                  @click="page = 'attendance'; editItem = null">
                   <div class="p-1.5 rounded-lg" :class="page === 'attendance' ? 'bg-white/20' : 'bg-slate-100'">
                     <i class="fa-solid fa-clipboard-user text-xs"></i>
                   </div>
                   <span>Kedatangan</span>
                 </button>
 
-                <div class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-slate-50 to-sky-50/40 border border-dashed border-slate-300 text-slate-400 cursor-not-allowed select-none">
+                <button
+                  type="button"
+                  class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all text-left border cursor-pointer"
+                  :class="page === 'ovi' ? 'bg-gradient-to-r from-sky-600 to-blue-600 text-white border-transparent shadow-md shadow-blue-500/20' : 'bg-white text-slate-600 border-slate-200/80 hover:bg-sky-50/60'"
+                  @click="page = 'ovi'; editItem = null">
                   <div class="flex items-center gap-3">
-                    <div class="p-1.5 rounded-lg bg-slate-200/70 text-slate-500">
-                      <i class="fa-solid fa-sparkles text-xs"></i>
+                    <div class="p-1.5 rounded-lg" :class="page === 'ovi' ? 'bg-white/20' : 'bg-slate-100'">
+                      <i class="fa-solid fa-calendar-check text-xs"></i>
                     </div>
                     <div class="flex flex-col text-left">
-                      <span class="text-xs font-bold text-slate-600 leading-tight">OVI</span>
-                      <span class="text-[9px] font-medium text-slate-400 leading-tight mt-0.5">Onboard Via Invite</span>
+                      <span class="leading-tight">OVI</span>
+                      <span class="text-[9px] font-normal opacity-80 leading-tight mt-0.5">Priority & H-7</span>
                     </div>
                   </div>
-                  <span class="px-1.5 py-0.5 text-[8px] font-extrabold uppercase tracking-wider bg-amber-100 text-amber-700 border border-amber-200 rounded-md">
-                    Soon
-                  </span>
-                </div>
+                </button>
               </nav>
             </div>
 
@@ -184,7 +189,7 @@ async function onDelete(r) {
                     <p class="text-[9px] text-slate-500 truncate">{{ currentProfile.email }}</p>
                   </div>
                 </div>
-                <button @click="handleLogout" class="text-slate-400 hover:text-rose-600 transition p-1.5 cursor-pointer shrink-0" title="Keluar Akun">
+                <button type="button" @click="handleLogout" class="text-slate-400 hover:text-rose-600 transition p-1.5 cursor-pointer shrink-0" title="Keluar Akun">
                   <i class="fa-solid fa-right-from-bracket text-xs"></i>
                 </button>
               </div>
@@ -196,7 +201,7 @@ async function onDelete(r) {
             </div>
           </aside>
 
-          <!-- MAIN CONTENT SHELL (Diberikan h-full dan overflow-hidden agar membungkus ketat) -->
+          <!-- MAIN CONTENT SHELL -->
           <main class="flex-1 bg-white md:rounded-3xl overflow-hidden shadow-sm md:border border-slate-200/95 flex flex-col min-w-0 h-full">
             
             <!-- MOBILE HEADER -->
@@ -211,7 +216,7 @@ async function onDelete(r) {
                     <p class="text-[10px] text-sky-100 font-medium truncate mt-0.5">{{ currentProfile.nama }} · {{ currentProfile.kota }}</p>
                   </div>
                 </div>
-                <button @click="handleLogout" class="bg-white/15 hover:bg-white/25 active:scale-95 text-white px-2.5 py-1.5 rounded-xl text-[10px] font-bold transition flex items-center gap-1.5 backdrop-blur-md border border-white/20 cursor-pointer shrink-0">
+                <button type="button" @click="handleLogout" class="bg-white/15 hover:bg-white/25 active:scale-95 text-white px-2.5 py-1.5 rounded-xl text-[10px] font-bold transition flex items-center gap-1.5 backdrop-blur-md border border-white/20 cursor-pointer shrink-0">
                   <i class="fa-solid fa-right-from-bracket text-[10px]"></i>
                   <span>Keluar</span>
                 </button>
@@ -224,7 +229,7 @@ async function onDelete(r) {
                 <h1 class="text-base font-extrabold tracking-wide">ASTRA DAIHATSU</h1>
                 <p class="text-xs text-sky-100 font-medium mt-0.5">{{ currentProfile.nama }} · {{ currentProfile.kota }} · <span class="uppercase font-bold">{{ currentProfile.role }}</span></p>
               </div>
-              <button @click="handleLogout" class="bg-white/20 hover:bg-white/30 text-white px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 backdrop-blur-sm cursor-pointer shadow-xs">
+              <button type="button" @click="handleLogout" class="bg-white/20 hover:bg-white/30 text-white px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 backdrop-blur-sm cursor-pointer shadow-xs">
                 <i class="fa-solid fa-right-from-bracket"></i> Keluar
               </button>
             </header>
@@ -234,12 +239,14 @@ async function onDelete(r) {
               <ListView v-if="page === 'list' && ['sa', 'kabeng'].includes(currentProfile.role)" :key="refreshKey" :rows="rows" @detail="sel = $event" @edit="onEdit" @remove="onDelete" />
               <FormView v-else-if="page === 'form'" :initialData="editItem" @save="onSave" />
               <AttendanceViews v-else-if="page === 'attendance'" @detail="sel = $event" />
+              <OviView v-else-if="page === 'ovi'" :rows="rows" />
             </div>
           </main>
 
           <!-- MOBILE BOTTOM NAVIGATION -->
           <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-lg border-t border-slate-200/90 px-3 py-1.5 flex items-center justify-around z-40 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]">
             <button 
+              type="button"
               @click="page = 'form'; editItem = null" 
               class="flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl transition-all cursor-pointer"
               :class="page === 'form' ? 'text-blue-600 bg-blue-50/80 font-extrabold' : 'text-slate-400 hover:text-slate-600 font-semibold'">
@@ -248,6 +255,7 @@ async function onDelete(r) {
             </button>
 
             <button 
+              type="button"
               @click="page = 'attendance'; editItem = null" 
               class="flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl transition-all cursor-pointer"
               :class="page === 'attendance' ? 'text-blue-600 bg-blue-50/80 font-extrabold' : 'text-slate-400 hover:text-slate-600 font-semibold'">
@@ -255,11 +263,14 @@ async function onDelete(r) {
               <span class="text-[10px] tracking-tight">Kedatangan</span>
             </button>
 
-            <div class="flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl text-slate-400 cursor-not-allowed select-none relative">
-              <span class="absolute top-0.5 right-3 text-[7px] font-extrabold bg-gradient-to-r from-amber-500 to-orange-500 text-white px-1.5 py-0.2 rounded-full shadow-2xs">SOON</span>
-              <i class="fa-solid fa-lock text-sm text-slate-300"></i>
-              <span class="text-[10px] font-semibold tracking-tight text-slate-400">OVI</span>
-            </div>
+            <button 
+              type="button"
+              @click="page = 'ovi'; editItem = null" 
+              class="flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl transition-all cursor-pointer"
+              :class="page === 'ovi' ? 'text-blue-600 bg-blue-50/80 font-extrabold' : 'text-slate-400 hover:text-slate-600 font-semibold'">
+              <i class="fa-solid fa-calendar-check text-sm"></i>
+              <span class="text-[10px] tracking-tight">OVI</span>
+            </button>
           </nav>
 
           <DetailModal v-if="sel" :item="sel" @close="sel = null" />
