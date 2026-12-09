@@ -2,6 +2,7 @@
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { supabase } from '../supabase'
 import { sampleData } from '../data'
+import { sendKabengH7EmailIfEligible } from '../services/oviReportService'
 
 const props = defineProps({
   rows: {
@@ -66,11 +67,9 @@ function parseNumberFlexible(val) {
   }
   if (!val) return 0
   const str = String(val).trim()
-  // Jika format angka desimal standar seperti "633000.00" atau "633000"
   if (/^\d+(\.\d+)?$/.test(str)) {
     return Math.round(Number(str))
   }
-  // Hapus "Rp", spasi, dan titik/koma pemisah ribuan
   const cleaned = str.replace(/rp/gi, '').replace(/[^\d,-]/g, '')
   if (/,\d{1,2}$/.test(cleaned)) {
     const beforeComma = cleaned.split(',')[0].replace(/\D/g, '')
@@ -407,7 +406,6 @@ async function loadInspections() {
 
   inspectionSources.value = Array.from(mergedMap.values())
 
-  // Jika no_polisi sudah terisi saat mount, terapkan otomatis
   if (form.no_polisi) {
     const matched = findMatchingIr(form.no_polisi)
     if (matched) applyIrRecordToForm(matched)
@@ -537,6 +535,21 @@ async function saveMapping() {
   oviItems.value = updated
   persistLocalOvi(updated)
 
+  const emailResult = await sendKabengH7EmailIfEligible(
+    {
+      id: payload.inspection_id,
+      polisi: payload.no_polisi,
+      nama: payload.nama_customer,
+      tanggal: payload.tanggal_inspeksi,
+      total: payload.nominal,
+      id_profile: payload.id_profile,
+      cabang: profile?.cabang || profile?.branch || '',
+      branch: profile?.branch || profile?.cabang || ''
+    },
+    payload,
+    { requireH7: false }
+  )
+
   form.no_polisi = ''
   form.nama_customer = ''
   form.jasa = ''
@@ -546,9 +559,16 @@ async function saveMapping() {
   form.inspection_id = ''
   matchedIrInfo.value = ''
 
-  statusMsg.value = {
-    text: `Data OVI ${payload.no_polisi} (${formatRupiah(payload.nominal)}) & format email Kepala Bengkel tersimpan.`,
-    type: 'success'
+  if (emailResult.sent) {
+    statusMsg.value = {
+      text: `Data OVI ${payload.no_polisi} (${formatRupiah(payload.nominal)}) tersimpan & email ke Kepala Bengkel terkirim.`,
+      type: 'success'
+    }
+  } else {
+    statusMsg.value = {
+      text: `Data OVI ${payload.no_polisi} tersimpan, namun email belum terkirim: ${emailResult.reason || 'cek konfigurasi email'}.`,
+      type: 'error'
+    }
   }
 }
 
