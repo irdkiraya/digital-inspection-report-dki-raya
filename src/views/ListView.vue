@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { rp, fd, total, getAllowedProfileIds } from '../utils'
+import { rp, fd, getAllowedProfileIds } from '../utils'
 import { supabase } from '../supabase'
 import * as XLSX from 'xlsx'
 
@@ -16,16 +16,105 @@ const pageSize = 10
 const totalRowsCount = ref(0)
 const exporting = ref(false)
 
+function parseJsonSafe(val, fallback) {
+  if (val === null || val === undefined) return fallback
+  if (typeof val !== 'string') return val
+  const trimmed = val.trim()
+  if (!trimmed) return fallback
+  try {
+    return JSON.parse(trimmed)
+  } catch {
+    return fallback
+  }
+}
+
+function parseAmountSafe(val) {
+  if (typeof val === 'number') {
+    return Number.isFinite(val) ? val : 0
+  }
+  if (val === null || val === undefined || val === '') return 0
+  const str = String(val).trim()
+  if (/^-?\d+(\.\d+)?$/.test(str)) {
+    return Math.round(Number(str))
+  }
+  const cleaned = str.replace(/rp/gi, '').replace(/[^\d,-]/g, '')
+  if (/,\d{1,2}$/.test(cleaned)) {
+    const beforeComma = cleaned.split(',')[0].replace(/\D/g, '')
+    return Number(beforeComma || 0)
+  }
+  return Number(cleaned.replace(/\D/g, '') || 0)
+}
+
+function normalizeItemsList(rawItems) {
+  const parsed = parseJsonSafe(rawItems, [])
+  if (Array.isArray(parsed)) return parsed
+  if (parsed && typeof parsed === 'object') {
+    if (Array.isArray(parsed.items)) return parsed.items
+    if (Array.isArray(parsed.rincian)) return parsed.rincian
+    if (Array.isArray(parsed.detail)) return parsed.detail
+  }
+  return []
+}
+
+function computeInspectionTotal(row) {
+  if (!row || typeof row !== 'object') return 0
+
+  const items = normalizeItemsList(
+    row.items ?? row.rincian ?? row.detail_items ?? row.data_inspeksi?.items
+  )
+
+  if (items.length > 0) {
+    const sumFromItems = items.reduce((acc, it) => {
+      if (!it || typeof it !== 'object') return acc + parseAmountSafe(it)
+
+      const explicitSubtotal =
+        it.subtotal ??
+        it.sub_total ??
+        it.harga_total ??
+        it.hargaTotal ??
+        it.total ??
+        it.jumlah_harga ??
+        it.nominal
+
+      if (explicitSubtotal !== undefined && explicitSubtotal !== null && explicitSubtotal !== '') {
+        return acc + parseAmountSafe(explicitSubtotal)
+      }
+
+      const qty = parseAmountSafe(it.qty ?? it.jumlah ?? 1) || 1
+      const harga = parseAmountSafe(
+        it.harga ?? it.harga_satuan ?? it.hargaSatuan ?? it.tarif ?? it.price ?? 0
+      )
+      return acc + qty * harga
+    }, 0)
+
+    if (sumFromItems > 0) return sumFromItems
+  }
+
+  return parseAmountSafe(
+    row.total ??
+      row.total_biaya ??
+      row.totalBiaya ??
+      row.grand_total ??
+      row.grandTotal ??
+      row.nominal ??
+      row.estimasi ??
+      row.estimasi_biaya ??
+      row.biaya ??
+      row.data_inspeksi?.total ??
+      row.data_inspeksi?.total_biaya ??
+      0
+  )
+}
+
 const getTargetProfileIds = () => {
   try {
     const profile = JSON.parse(localStorage.getItem('active_profile')) || {}
     const email = (profile.email || '').toLowerCase()
 
-    // Otorisasi khusus Kabeng Serang: gabungkan ID profil dirinya sendiri serta team ID Serang (Saira & Firman)
+    // Otorisasi khusus Kabeng Serang: gabungkan ID profil dirinya sendiri serta team ID Serang
     if (email === 'kabeng@serang.com') {
       const teamIds = JSON.parse(localStorage.getItem('serang_team_ids') || '[]')
-      if (teamIds.length) {
-        // Gabungkan teamIds dengan id kabeng sendiri secara unik
+      if (Array.isArray(teamIds) && teamIds.length) {
         return Array.from(new Set([...teamIds, profile.id].filter(Boolean)))
       }
     }
@@ -37,7 +126,7 @@ const getTargetProfileIds = () => {
   if (allowed && allowed.length) return allowed
   try {
     const profile = JSON.parse(localStorage.getItem('active_profile'))
-    return profile ? [profile.id] : []
+    return profile?.id ? [profile.id] : []
   } catch {
     return []
   }
@@ -45,21 +134,26 @@ const getTargetProfileIds = () => {
 
 // Normalisasi data dari kolom JSONB data_inspeksi agar kompatibel dengan tampilan tabel
 function normalizeInspectionRow(row) {
-  const detail = typeof row.data_inspeksi === 'string'
-    ? JSON.parse(row.data_inspeksi)
-    : (row.data_inspeksi || {})
+  const detailObj = parseJsonSafe(row.data_inspeksi, {})
+  const detail = detailObj && typeof detailObj === 'object' ? detailObj : {}
+  const normalizedItems = normalizeItemsList(
+    row.items ?? detail.items ?? row.rincian ?? detail.rincian ?? []
+  )
 
-  return {
+  const merged = {
     ...detail,
     ...row,
     nama: row.nama || detail.nama || '-',
-    namaMekanik: row.namaMekanik || detail.namaMekanik || '-',
+    namaMekanik: row.namaMekanik || row.nama_mekanik || detail.namaMekanik || detail.nama_mekanik || '-',
     advisor: row.advisor || detail.advisor || '-',
     telp: row.telp || detail.telp || '-',
-    polisi: row.polisi || detail.polisi || '-',
+    polisi: row.polisi || row.no_polisi || detail.polisi || detail.no_polisi || '-',
     rencana: row.rencana || detail.rencana || '',
-    items: row.items || detail.items || []
+    items: normalizedItems
   }
+
+  merged.computedTotal = computeInspectionTotal(merged)
+  return merged
 }
 
 // Fungsi mengambil data dari database Supabase dengan Pagination & Filter Tanggal
@@ -134,12 +228,12 @@ async function handleExportExcel() {
       'No. Polisi': item.polisi,
       Advisor: item.advisor || '-',
       Mekanik: item.namaMekanik || '-',
-      'Total Biaya': total(item)
+      'Total Biaya': computeInspectionTotal(item)
     }))
 
     const worksheet = XLSX.utils.json_to_sheet(formattedData)
     const workbook = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Data Inspeksi')
+    XLSX.book_append_sheet(workbook, worksheet, 'Data Inspeksi')
 
     const fileName = `Laporan_Inspeksi_Gabungan_${startDate.value || 'Semua'}_sd_${endDate.value || 'Semua'}.xlsx`
     XLSX.writeFile(workbook, fileName)
@@ -279,7 +373,7 @@ function handleFilterChange() {
                 </span>
               </td>
               <td class="py-4 px-6 text-slate-700 font-semibold">{{ r.advisor || '-' }}</td>
-              <td class="py-4 px-6 text-right font-extrabold text-blue-600">{{ rp(total(r)) }}</td>
+              <td class="py-4 px-6 text-right font-extrabold text-blue-600">{{ rp(computeInspectionTotal(r)) }}</td>
               <td class="py-4 px-6 text-center whitespace-nowrap" @click.stop>
                 <div class="flex items-center justify-center gap-2">
                   <button 
@@ -341,7 +435,7 @@ function handleFilterChange() {
         <div class="flex items-center justify-between pt-2.5 border-t border-slate-100" @click.stop>
           <div>
             <span class="text-[9px] text-slate-400 block font-bold uppercase tracking-wider">Total Biaya</span>
-            <span class="font-extrabold text-blue-600 text-sm">{{ rp(total(r)) }}</span>
+            <span class="font-extrabold text-blue-600 text-sm">{{ rp(computeInspectionTotal(r)) }}</span>
           </div>
           <div class="flex gap-2">
             <button @click="$emit('edit', r)" class="w-9 h-9 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 flex items-center justify-center shadow-xs cursor-pointer">
