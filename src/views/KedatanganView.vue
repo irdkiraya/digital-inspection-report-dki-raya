@@ -120,7 +120,7 @@ async function loadInitialData() {
         totalReportsCount.value = count
       }
     } catch {
-      // fallback default
+      // tetap gunakan nilai awal
     }
   }
 
@@ -148,7 +148,6 @@ async function loadInitialData() {
   arrivals.value = localArrivals
 }
 
-// Daftar unit yang sudah hadir (prioritas tanggal terpilih; jika kosong, tampilkan seluruh unit hadir)
 const hadirUnitsList = computed(() => {
   const hadirSelected = arrivals.value.filter(
     (item) =>
@@ -191,31 +190,31 @@ const summary = computed(() => {
   }
 })
 
-// Grafik batang vertikal ringkas (1. Unit Masuk · 2. Total Rupiah · 3. OVI)
-const verticalBars = computed(() => [
+// Grafik batang horizontal (1. Unit Masuk · 2. Total Rupiah · 3. OVI)
+const horizontalBars = computed(() => [
   {
     key: 'unit',
     label: '1. Unit Masuk',
-    valueText: `${summary.value.unitMasuk} unit`,
-    percent: Math.max(12, summary.value.unitMasukPersen),
-    barClass: 'from-emerald-600 to-emerald-400',
-    textClass: 'text-emerald-700'
+    valueText: `${summary.value.unitMasuk}/${summary.value.totalLaporan} unit`,
+    percent: Math.max(10, summary.value.unitMasukPersen),
+    gradientClass: 'from-emerald-500 via-teal-500 to-cyan-500',
+    badgeClass: 'text-emerald-700 bg-emerald-50 border-emerald-200/80'
   },
   {
     key: 'rupiah',
     label: '2. Total Rupiah',
     valueText: formatRupiahCompact(summary.value.totalRupiah),
-    percent: Math.max(12, summary.value.rupiahPersen),
-    barClass: 'from-blue-600 to-sky-400',
-    textClass: 'text-blue-700'
+    percent: Math.max(10, summary.value.rupiahPersen),
+    gradientClass: 'from-blue-600 via-indigo-500 to-sky-400',
+    badgeClass: 'text-blue-700 bg-blue-50 border-blue-200/80'
   },
   {
     key: 'ovi',
     label: '3. OVI',
-    valueText: `${summary.value.oviCount} data`,
-    percent: Math.max(12, summary.value.oviPersen),
-    barClass: 'from-indigo-600 to-violet-400',
-    textClass: 'text-indigo-700'
+    valueText: `${summary.value.oviCount} data (${summary.value.oviPersen}%)`,
+    percent: Math.max(10, summary.value.oviPersen),
+    gradientClass: 'from-violet-600 via-purple-500 to-fuchsia-500',
+    badgeClass: 'text-violet-700 bg-violet-50 border-violet-200/80'
   }
 ])
 
@@ -324,124 +323,130 @@ onMounted(loadInitialData)
 </script>
 
 <template>
-  <!-- 1 FIXED LAYOUT PADA LAYAR HP: tanpa scroll berlebih, muat dalam 1 layar -->
-  <div class="h-full max-h-full w-full overflow-hidden flex flex-col bg-slate-100/80 p-2 md:p-4 gap-2 font-sans text-slate-800 select-none">
-    <!-- Bar Kontrol Tanggal & Tambah -->
-    <div class="bg-white rounded-xl border border-slate-200 px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0">
-      <div class="min-w-0">
-        <p class="text-[11px] font-extrabold text-slate-900 truncate">Kedatangan & Pencapaian</p>
+  <!-- 1 FIXED LAYOUT PADA LAYAR HP: gradasi modern, urutan 1. Unit Masuk -> 2. Total Rupiah -> 3. OVI, grafik horizontal -->
+  <div class="h-full max-h-full w-full overflow-hidden flex flex-col bg-gradient-to-b from-slate-100 via-blue-50/40 to-indigo-50/50 p-2 md:p-4 gap-2 font-sans text-slate-800 select-none">
+    <!-- Top Bar Kontrol -->
+    <div class="bg-white/90 backdrop-blur-md rounded-2xl border border-slate-200/80 px-2.5 py-1.5 flex items-center justify-between gap-2 shadow-2xs shrink-0">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span class="w-2 h-2 rounded-full bg-gradient-to-r from-blue-600 to-indigo-500 shrink-0"></span>
+        <p class="text-[11px] font-extrabold bg-gradient-to-r from-slate-900 to-blue-800 bg-clip-text text-transparent truncate">
+          Kedatangan & Pencapaian
+        </p>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
         <input
           type="date"
           v-model="selectedDate"
-          class="bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 text-[10px] font-bold text-slate-700"
+          class="bg-slate-50/90 border border-slate-200 rounded-lg px-2 py-0.5 text-[10px] font-bold text-slate-700 focus:outline-none focus:border-blue-500"
         />
         <button
           type="button"
           @click="openAddModal"
-          class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold cursor-pointer"
+          class="px-2.5 py-1 rounded-lg bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 hover:brightness-105 text-white text-[10px] font-bold shadow-2xs cursor-pointer transition"
         >
           + Tambah
         </button>
       </div>
     </div>
 
+    <!-- Banner Notifikasi -->
     <div
       v-if="statusBanner.text"
-      class="px-2.5 py-1 rounded-lg border text-[10px] font-bold flex items-center justify-between shrink-0"
-      :class="statusBanner.type === 'error' ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-emerald-50 border-emerald-200 text-emerald-800'"
+      class="px-2.5 py-1 rounded-xl border text-[10px] font-bold flex items-center justify-between shrink-0"
+      :class="statusBanner.type === 'error' ? 'bg-rose-50/95 border-rose-200 text-rose-700' : 'bg-emerald-50/95 border-emerald-200 text-emerald-800'"
     >
       <span class="truncate">{{ statusBanner.text }}</span>
       <button type="button" @click="statusBanner.text = ''" class="ml-2 cursor-pointer">✕</button>
     </div>
 
-    <!-- URUTAN VERTIKAL 1 -> 2 -> 3:
-         1. Unit Masuk
-         2. Total Rupiah
-         3. OVI -->
+    <!-- URUTAN UTAMA (1. UNIT MASUK -> 2. TOTAL RUPIAH -> 3. OVI) -->
     <div class="flex flex-col gap-1.5 shrink-0">
       <!-- 1. UNIT MASUK -->
-      <div class="bg-emerald-600 text-white rounded-xl px-3 py-2 flex items-center justify-between shadow-2xs">
+      <div class="bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 text-white rounded-2xl px-3 py-2 flex items-center justify-between shadow-xs">
         <div>
           <p class="text-[9px] font-extrabold uppercase tracking-wider text-emerald-100">1. Unit Masuk</p>
-          <p class="text-base font-black leading-tight">{{ summary.unitMasuk }} <span class="text-[10px] font-bold text-emerald-100">/ {{ summary.totalLaporan }} lap</span></p>
+          <p class="text-base font-black leading-tight">
+            {{ summary.unitMasuk }} <span class="text-[10px] font-bold text-emerald-100">/ {{ summary.totalLaporan }} lap</span>
+          </p>
         </div>
         <div class="w-24 text-right">
           <p class="text-[10px] font-extrabold">{{ summary.unitMasukPersen }}%</p>
-          <div class="w-full h-1.5 bg-black/20 rounded-full overflow-hidden mt-0.5">
-            <div class="h-full bg-white rounded-full" :style="{ width: `${summary.unitMasukPersen}%` }"></div>
+          <div class="w-full h-1.5 bg-white/25 rounded-full overflow-hidden mt-0.5">
+            <div class="h-full bg-white rounded-full transition-all duration-300" :style="{ width: `${summary.unitMasukPersen}%` }"></div>
           </div>
         </div>
       </div>
 
       <!-- 2. TOTAL RUPIAH -->
-      <div class="bg-white rounded-xl border border-blue-200 px-3 py-2 flex items-center justify-between shadow-2xs">
+      <div class="bg-gradient-to-r from-white via-blue-50/60 to-indigo-50/70 rounded-2xl border border-blue-200/80 px-3 py-2 flex items-center justify-between shadow-2xs">
         <div class="min-w-0">
-          <p class="text-[9px] font-extrabold uppercase tracking-wider text-blue-700">2. Total Rupiah</p>
+          <p class="text-[9px] font-extrabold uppercase tracking-wider bg-gradient-to-r from-blue-700 to-indigo-600 bg-clip-text text-transparent">
+            2. Total Rupiah
+          </p>
           <p class="text-sm font-black text-slate-900 leading-tight truncate">{{ formatRupiah(summary.totalRupiah) }}</p>
         </div>
         <div class="w-24 text-right shrink-0">
           <p class="text-[10px] font-extrabold text-blue-700">{{ summary.rupiahPersen }}%</p>
-          <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-0.5">
-            <div class="h-full bg-blue-600 rounded-full" :style="{ width: `${summary.rupiahPersen}%` }"></div>
+          <div class="w-full h-1.5 bg-blue-100 rounded-full overflow-hidden mt-0.5">
+            <div class="h-full bg-gradient-to-r from-blue-600 to-indigo-500 rounded-full transition-all duration-300" :style="{ width: `${summary.rupiahPersen}%` }"></div>
           </div>
         </div>
       </div>
 
       <!-- 3. OVI -->
-      <div class="bg-white rounded-xl border border-indigo-200 px-3 py-2 flex items-center justify-between shadow-2xs">
+      <div class="bg-gradient-to-r from-white via-violet-50/50 to-purple-50/60 rounded-2xl border border-violet-200/80 px-3 py-2 flex items-center justify-between shadow-2xs">
         <div>
-          <p class="text-[9px] font-extrabold uppercase tracking-wider text-indigo-700">3. OVI</p>
-          <p class="text-sm font-black text-slate-900 leading-tight">{{ summary.oviCount }} <span class="text-[10px] font-bold text-slate-500">data</span></p>
+          <p class="text-[9px] font-extrabold uppercase tracking-wider bg-gradient-to-r from-violet-700 to-fuchsia-600 bg-clip-text text-transparent">
+            3. OVI
+          </p>
+          <p class="text-sm font-black text-slate-900 leading-tight">
+            {{ summary.oviCount }} <span class="text-[10px] font-bold text-slate-500">data</span>
+          </p>
         </div>
         <div class="w-24 text-right">
-          <p class="text-[10px] font-extrabold text-indigo-700">{{ summary.oviPersen }}%</p>
-          <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-0.5">
-            <div class="h-full bg-indigo-600 rounded-full" :style="{ width: `${summary.oviPersen}%` }"></div>
+          <p class="text-[10px] font-extrabold text-violet-700">{{ summary.oviPersen }}%</p>
+          <div class="w-full h-1.5 bg-violet-100 rounded-full overflow-hidden mt-0.5">
+            <div class="h-full bg-gradient-to-r from-violet-600 to-fuchsia-500 rounded-full transition-all duration-300" :style="{ width: `${summary.oviPersen}%` }"></div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- GRAFIK BATANG VERTIKAL (1. Unit Masuk · 2. Total Rupiah · 3. OVI) -->
-    <div class="bg-white rounded-xl border border-slate-200 px-3 py-2 shrink-0">
-      <div class="h-24 flex items-end justify-around gap-3 border-b border-slate-200 pb-1">
-        <div
-          v-for="bar in verticalBars"
-          :key="bar.key"
-          class="flex-1 h-full flex flex-col justify-end items-center"
-        >
-          <span class="text-[9px] font-extrabold mb-0.5 leading-none" :class="bar.textClass">
-            {{ bar.valueText }}
-          </span>
-          <div class="w-full h-16 flex items-end justify-center">
+    <!-- GRAFIK BATANG HORIZONTAL BERGRADASI -->
+    <div class="bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/80 px-3 py-2 shadow-2xs space-y-1.5 shrink-0">
+      <div class="flex items-center justify-between">
+        <span class="text-[9px] font-extrabold uppercase tracking-wider text-slate-500">
+          Grafik Pencapaian Horizontal
+        </span>
+        <span class="text-[9px] font-bold text-indigo-600">Modern UI</span>
+      </div>
+
+      <div class="space-y-1.5">
+        <div v-for="bar in horizontalBars" :key="bar.key" class="space-y-0.5">
+          <div class="flex items-center justify-between text-[9px] font-extrabold">
+            <span class="text-slate-700">{{ bar.label }}</span>
+            <span class="px-1.5 py-0.2 rounded-md border" :class="bar.badgeClass">
+              {{ bar.valueText }}
+            </span>
+          </div>
+          <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden p-[1px]">
             <div
-              class="w-7 rounded-t-md bg-gradient-to-t transition-all duration-300"
-              :class="bar.barClass"
-              :style="{ height: `${bar.percent}%` }"
+              class="h-full rounded-full bg-gradient-to-r transition-all duration-500"
+              :class="bar.gradientClass"
+              :style="{ width: `${bar.percent}%` }"
             ></div>
           </div>
         </div>
       </div>
-      <div class="flex items-center justify-around gap-3 pt-1 text-center">
-        <span
-          v-for="bar in verticalBars"
-          :key="`${bar.key}-lbl`"
-          class="flex-1 text-[9px] font-extrabold text-slate-700 truncate"
-        >
-          {{ bar.label }}
-        </span>
-      </div>
     </div>
 
     <!-- DAFTAR UNIT YANG SUDAH HADIR BESERTA JUMLAH RUPIAHNYA -->
-    <div class="flex-1 min-h-0 bg-white rounded-xl border border-slate-200 p-2 flex flex-col overflow-hidden">
+    <div class="flex-1 min-h-0 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/80 p-2 shadow-2xs flex flex-col overflow-hidden">
       <div class="flex items-center justify-between px-1 pb-1 border-b border-slate-100 shrink-0">
         <span class="text-[10px] font-extrabold text-slate-800 uppercase">
           Unit Sudah Hadir ({{ hadirUnitsList.length }})
         </span>
-        <span class="text-[10px] font-extrabold text-emerald-700">
+        <span class="text-[10px] font-extrabold bg-gradient-to-r from-emerald-600 to-teal-600 bg-clip-text text-transparent">
           {{ formatRupiah(summary.totalRupiah) }}
         </span>
       </div>
@@ -463,14 +468,14 @@ onMounted(loadInitialData)
             <button
               type="button"
               @click="openEditModal(item)"
-              class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[9px] cursor-pointer"
+              class="px-1.5 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[9px] cursor-pointer"
             >
               Edit
             </button>
             <button
               type="button"
               @click="deleteArrival(item)"
-              class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 font-bold text-[9px] cursor-pointer"
+              class="px-1.5 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[9px] cursor-pointer"
             >
               Hapus
             </button>
@@ -488,7 +493,7 @@ onMounted(loadInitialData)
     <!-- Modal Tambah / Edit -->
     <div
       v-if="isModalOpen"
-      class="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-3"
+      class="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-2xs flex items-center justify-center p-3"
     >
       <div class="bg-white rounded-2xl border border-slate-200 w-full max-w-sm p-3.5 space-y-2.5 shadow-xl text-xs">
         <div class="flex items-center justify-between border-b border-slate-100 pb-1.5">
@@ -504,11 +509,11 @@ onMounted(loadInitialData)
             <input
               v-model="form.no_polisi"
               @input="onPlateAutocomplete"
-              list="ovi-plates-fixed"
+              list="ovi-plates-horiz"
               placeholder="B1633RKN"
               class="mt-0.5 w-full bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 font-bold uppercase text-[11px]"
             />
-            <datalist id="ovi-plates-fixed">
+            <datalist id="ovi-plates-horiz">
               <option v-for="ovi in oviReferenceList" :key="ovi.id" :value="ovi.no_polisi">
                 {{ ovi.nama_customer }} - {{ formatRupiah(ovi.nominal) }}
               </option>
@@ -568,7 +573,7 @@ onMounted(loadInitialData)
           <button
             type="button"
             @click="saveArrival"
-            class="px-3 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-bold cursor-pointer"
+            class="px-3 py-1 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-[11px] font-bold cursor-pointer"
           >
             Simpan
           </button>
