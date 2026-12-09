@@ -956,6 +956,12 @@ onMounted(async () => {
           </table>
         </div>
       </div>
+
+      <div class="pt-1 text-center">
+        <p class="text-[9px] font-medium text-slate-600">
+          @2026 Fathin Fikry dev. All rights reserved
+        </p>
+      </div>
     </div>
   </div>
 </template>

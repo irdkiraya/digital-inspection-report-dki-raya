@@ -341,10 +341,8 @@ async function save() {
 </script>
 
 <template>
-  <!-- KONTAINER UTAMA DIKUNCI KETAT 1 LAYAR PENUH DENGAN SCROLL INTERNAL -->
   <div class="h-full w-full flex flex-col bg-slate-50/50 font-sans overflow-hidden select-none">
     
-    <!-- HEADER MINI YANG PADAT & PROFESIONAL -->
     <div class="px-3.5 py-2.5 bg-white border-b border-slate-200/80 flex items-center justify-between shrink-0">
       <div>
         <h1 class="text-xs font-extrabold text-slate-900 tracking-tight">
@@ -364,16 +362,13 @@ async function save() {
       </div>
     </div>
 
-    <!-- AREA ISI FORM DENGAN SCROLL INTERNAL YANG MULUS -->
     <div class="flex-1 overflow-y-auto overscroll-contain p-3 md:p-5 space-y-3">
       
-      <!-- ALERT ERROR/SUCCESS -->
       <div v-if="message.text" :class="message.type === 'error' ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-emerald-50 border-emerald-200 text-emerald-800'" class="p-2.5 border rounded-xl text-[11px] font-bold flex items-center gap-2 shadow-2xs">
         <i :class="message.type === 'error' ? 'fa-solid fa-circle-exclamation text-rose-600' : 'fa-solid fa-circle-check text-emerald-600'"></i>
         <span>{{ message.text }}</span>
       </div>
 
-      <!-- GRID INPUT HEADER (DIPADATKAN DENGAN JARAK RAPAT) -->
       <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-2xs space-y-2.5">
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           
@@ -387,7 +382,6 @@ async function save() {
             <input v-model="f.nama" required placeholder="Nama customer" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition" />
           </div>
 
-          <!-- SERVICE ADVISOR CONDITION -->
           <template v-if="!isSaSerang">
             <div v-if="isCabangCitraRaya" class="space-y-1">
               <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor <span class="text-rose-600">*</span></label>
@@ -433,7 +427,6 @@ async function save() {
 
         </div>
 
-        <!-- UPLOAD FOTO (KHUSUS CABANG SERANG) -->
         <div v-if="isCabangSerang" class="pt-2 border-t border-slate-100 space-y-2">
           <div class="flex items-center justify-between">
             <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">Lampiran Foto Kerusakan (Opsional)</label>
@@ -455,7 +448,6 @@ async function save() {
             </label>
           </div>
 
-          <!-- PREVIEW FOTO KECIL & COMPACT -->
           <div v-if="photoList.length" class="grid grid-cols-3 sm:grid-cols-6 gap-2 pt-1">
             <div v-for="(photo, idx) in photoList" :key="photo.id" class="relative bg-slate-50 p-1 rounded-xl border border-slate-200">
               <img :src="photo.url" :alt="`Foto ${idx + 1}`" class="w-full h-16 object-cover rounded-lg" />
@@ -468,7 +460,6 @@ async function save() {
 
       </div>
 
-      <!-- DAFTAR JASA & SPAREPART (DIPADATKAN) -->
       <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-2xs space-y-2.5">
         <div class="flex items-center justify-between">
           <h3 class="font-bold text-xs text-slate-900 uppercase tracking-wide">
@@ -522,13 +513,18 @@ async function save() {
         </button>
       </div>
 
-      <!-- KARTU TOTAL & CATATAN DIHAPUS (DIGANTI FOOTER TOTAL KECIL) -->
       <div class="bg-blue-600 text-white rounded-2xl p-3.5 flex items-center justify-between shadow-sm">
         <div>
           <p class="text-[10px] font-bold text-sky-200 uppercase tracking-wider">Total Keseluruhan</p>
           <p class="text-sm font-medium text-sky-100">Bawa form ini & booking H-2 diskon jasa.</p>
         </div>
         <p class="text-base sm:text-lg font-extrabold text-white">{{ rp(grandTotal) }}</p>
+      </div>
+
+      <div class="pt-1 text-center">
+        <p class="text-[9px] font-medium text-slate-600">
+          @2026 Fathin Fikry dev. All rights reserved
+        </p>
       </div>
 
     </div>
