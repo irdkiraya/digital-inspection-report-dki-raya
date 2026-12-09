@@ -1,6 +1,32 @@
 import { supabase } from '../supabase'
 import { getAllowedProfileIds } from '../utils'
 
+function toNum(val, fallback = 0) {
+  if (typeof val === 'number') {
+    return Number.isFinite(val) ? val : fallback
+  }
+  if (val === null || val === undefined) {
+    return fallback
+  }
+  const str = String(val).trim()
+  if (!str) return fallback
+
+  // Tangani format ribuan Indonesia (misal "350.000" atau "Rp 1.860.002") serta titik desimal standar
+  let cleaned = str.replace(/[^\d.,-]/g, '')
+  if (cleaned.includes('.') && cleaned.includes(',')) {
+    cleaned = cleaned.replace(/\./g, '').replace(',', '.')
+  } else if (/^\d{1,3}(\.\d{3})+$/.test(cleaned)) {
+    cleaned = cleaned.replace(/\./g, '')
+  } else if (/^\d{1,3}(,\d{3})+$/.test(cleaned)) {
+    cleaned = cleaned.replace(/,/g, '')
+  } else if (cleaned.includes(',') && !cleaned.includes('.')) {
+    cleaned = cleaned.replace(',', '.')
+  }
+
+  const parsed = Number(cleaned)
+  return Number.isFinite(parsed) ? parsed : fallback
+}
+
 function parseJsonObjectSafe(raw) {
   if (!raw) return {}
   if (typeof raw === 'object') return raw
@@ -13,6 +39,19 @@ function parseJsonObjectSafe(raw) {
     }
   }
   return {}
+}
+
+function parseItemsArraySafe(rawItems) {
+  if (Array.isArray(rawItems)) return rawItems
+  if (typeof rawItems === 'string') {
+    try {
+      const parsed = JSON.parse(rawItems)
+      return Array.isArray(parsed) ? parsed : []
+    } catch {
+      return []
+    }
+  }
+  return []
 }
 
 function resolveTargetProfileIds(profileId, includeSerangTeam = false) {
@@ -103,15 +142,24 @@ export async function fetchInspectionsByProfile(profileId) {
 
     const formatted = (data || []).map((row) => {
       const detail = parseJsonObjectSafe(row.data_inspeksi)
-      const normalizedItems = Array.isArray(detail.items) ? detail.items : []
+      const rawItems = parseItemsArraySafe(detail.items ?? row.items)
+      const normalizedItems = rawItems.map((it) => {
+        const itemObj = parseJsonObjectSafe(it)
+        const qty = toNum(itemObj?.qty ?? itemObj?.jumlah, 1)
+        const harga = toNum(itemObj?.harga ?? itemObj?.biaya ?? itemObj?.tarif, 0)
+        return {
+          ...itemObj,
+          qty: qty > 0 ? qty : 1,
+          harga
+        }
+      })
+
       const sumFromItems = normalizedItems.reduce(
-        (sum, it) => sum + ((Number(it?.qty) || 1) * (Number(it?.harga) || 0)),
+        (sum, it) => sum + (toNum(it?.qty, 1) * toNum(it?.harga, 0)),
         0
       )
-      const computedTotal =
-        sumFromItems > 0
-          ? sumFromItems
-          : (typeof detail.total === 'number' ? detail.total : Number(detail.total) || 0)
+      const fallbackTotal = toNum(detail.total ?? row.total, 0)
+      const computedTotal = normalizedItems.length > 0 ? sumFromItems : fallbackTotal
 
       return {
         ...detail,
@@ -183,14 +231,18 @@ export async function saveInspectionRecord(record, profileId, isEdit = false) {
         ? JSON.stringify(record.photos)
         : (record.foto_url || null)
 
-    const normalizedItems = validItems.map((item) => ({
-      jasa: item.jasa.trim(),
-      qty: Number(item.qty) || 1,
-      harga: Number(item.harga) || 0
-    }))
+    const normalizedItems = validItems.map((item) => {
+      const qty = toNum(item.qty ?? item.jumlah, 1)
+      const harga = toNum(item.harga ?? item.biaya ?? item.tarif, 0)
+      return {
+        jasa: item.jasa.trim(),
+        qty: qty > 0 ? qty : 1,
+        harga
+      }
+    })
 
     const computedTotal = normalizedItems.reduce(
-      (sum, item) => sum + item.qty * item.harga,
+      (sum, item) => sum + (toNum(item.qty, 1) * toNum(item.harga, 0)),
       0
     )
 
