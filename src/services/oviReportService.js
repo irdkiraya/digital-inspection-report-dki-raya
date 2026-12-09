@@ -6,6 +6,17 @@ const PRIORITY_DURATION_MAP = {
   3: '6 bulan ke depan, maksimal 8 bulan'
 }
 
+export const OVI_SENDER_BY_BRANCH = {
+  citra: 'Ovi Citra <ircitraraya@gmail.com>',
+  serang: 'OVI Serang <irserang@gmail.com>',
+  default: 'Ovi Citra <ircitraraya@gmail.com>'
+}
+
+export const KABENG_EMAIL_RECIPIENTS = [
+  'panji.suhardiman@dso.astra.co.id',
+  'bejo.margono@dso.astra.co.id'
+]
+
 export function getActiveProfileSafe() {
   try {
     return JSON.parse(localStorage.getItem('active_profile')) || null
@@ -30,6 +41,38 @@ export function getPriorityDurationText(prioritas) {
   return prioNum && PRIORITY_DURATION_MAP[prioNum]
     ? PRIORITY_DURATION_MAP[prioNum]
     : '1 bulan ke depan, maksimal 2 bulan'
+}
+
+export function resolveOviSenderByContext(record = {}, oviData = null) {
+  const profile = getActiveProfileSafe()
+  const branchText = [
+    record.id_profile,
+    record.cabang,
+    record.branch,
+    oviData?.id_profile,
+    oviData?.cabang,
+    oviData?.branch,
+    profile?.id_profile,
+    profile?.cabang,
+    profile?.branch,
+    profile?.email,
+    profile?.nama
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+
+  if (branchText.includes('serang') || branchText.includes('irserang')) {
+    return OVI_SENDER_BY_BRANCH.serang
+  }
+  if (
+    branchText.includes('citra') ||
+    branchText.includes('ircitra') ||
+    branchText.includes('ircitraraya')
+  ) {
+    return OVI_SENDER_BY_BRANCH.citra
+  }
+  return OVI_SENDER_BY_BRANCH.default
 }
 
 function readLocalOviAllProfiles() {
@@ -119,23 +162,36 @@ export function buildPdfOviFooterNote(record = {}, oviData = null) {
   return `Agar perjalanan tetap aman dan nyaman, komponen ${polisi} (${prioritasLabel}) sebaiknya diganti ${durasiText}.`
 }
 
+function formatRupiahSafe(val) {
+  const num = Number(val || 0)
+  return 'Rp ' + (Number.isFinite(num) ? num : 0).toLocaleString('id-ID')
+}
+
 /**
- * Hanya menyusun email Kepala Bengkel jika SA menginput OVI dan sudah masuk periode H-7.
- * Jika tidak ada OVI atau belum H-7, mengembalikan null (email tidak dikirim).
+ * Menyusun payload email Kepala Bengkel.
+ * - Jika requireH7 = true, hanya dikirim saat sudah masuk periode H-7.
+ * - Jika requireH7 = false, dikirim langsung saat SA menyimpan data OVI.
  */
 export function buildKabengH7EmailPayload(
   record = {},
   oviData = null,
-  todayStr = new Date().toISOString().slice(0, 10)
+  todayStr = new Date().toISOString().slice(0, 10),
+  {
+    requireH7 = true,
+    recipients = KABENG_EMAIL_RECIPIENTS,
+    sender = ''
+  } = {}
 ) {
   if (!oviData) {
     return null
   }
 
-  const h7Date = String(oviData.tanggal_reminder_h7 || '').slice(0, 10)
-  const isDueH7 = h7Date ? h7Date <= todayStr : true
-  if (!isDueH7) {
-    return null
+  if (requireH7) {
+    const h7Date = String(oviData.tanggal_reminder_h7 || '').slice(0, 10)
+    const isDueH7 = h7Date ? h7Date <= todayStr : true
+    if (!isDueH7) {
+      return null
+    }
   }
 
   const polisi = String(record.polisi || record.no_polisi || oviData.no_polisi || '')
@@ -149,15 +205,50 @@ export function buildKabengH7EmailPayload(
     return null
   }
 
-  const subject = `Reminder H-7 Inspection Report - ${polisi} (${namaCustomer})`
-  const body = [
-    'Kepada Yth. Kepala Bengkel,',
-    '',
-    `Sehubungan dengan telah masuknya periode H-7 untuk unit ${polisi} atas nama ${namaCustomer}, kami lampirkan kembali dokumen Inspection Report beserta rincian estimasi biaya. Mohon dikoordinasikan ke bagian terkait.`
-  ].join('\n')
+  const resolvedSender = sender || resolveOviSenderByContext(record, oviData)
+  const jasaText =
+    Array.isArray(oviData.jasa_list) && oviData.jasa_list.length
+      ? oviData.jasa_list.join('\n')
+      : String(oviData.jasa || '').trim()
+
+  const nominalFormatted = formatRupiahSafe(oviData.nominal ?? record.total ?? 0)
+  const prioritasLabel = normalizePriorityLabel(oviData.prioritas) || '-'
+  const tanggalInspeksi = oviData.tanggal_inspeksi || record.tanggal || '-'
+  const tanggalJatuhTempo = oviData.tanggal_jatuh_tempo || '-'
+  const tanggalH7 = oviData.tanggal_reminder_h7 || '-'
+
+  const subject = requireH7
+    ? `Reminder H-7 Inspection Report - ${polisi} (${namaCustomer})`
+    : `Laporan OVI - ${polisi} (${namaCustomer})`
+
+  const body =
+    oviData.email_kabeng_body && !requireH7
+      ? oviData.email_kabeng_body
+      : [
+          'Kepada Yth. Kepala Bengkel,',
+          '',
+          requireH7
+            ? `Sehubungan dengan telah masuknya periode H-7 untuk unit ${polisi} atas nama ${namaCustomer}, kami lampirkan kembali dokumen Inspection Report beserta rincian estimasi biaya. Mohon dikoordinasikan ke bagian terkait.`
+            : `Berikut kami sampaikan informasi data OVI untuk unit ${polisi} atas nama ${namaCustomer}. Mohon dikoordinasikan ke bagian terkait.`,
+          '',
+          'Rincian Data OVI & Estimasi:',
+          `- No. Polisi: ${polisi}`,
+          `- Nama Customer: ${namaCustomer}`,
+          `- Tanggal Pemeriksaan IR: ${tanggalInspeksi}`,
+          `- Prioritas: ${prioritasLabel}`,
+          `- Tanggal Reminder H-7: ${tanggalH7}`,
+          `- Target Penggantian: ${tanggalJatuhTempo}`,
+          `- Jasa (Urutan IR):\n${jasaText || '-'}`,
+          `- Estimasi Nominal: ${nominalFormatted}`
+        ].join('\n')
 
   return {
+    id: oviData.id || null,
+    from: resolvedSender,
+    id_profile: oviData.id_profile || record.id_profile || null,
     toRole: 'kabeng',
+    to: recipients,
+    recipients,
     polisi,
     namaCustomer,
     subject,
@@ -165,12 +256,22 @@ export function buildKabengH7EmailPayload(
   }
 }
 
-export async function sendKabengH7EmailIfEligible(record = {}, oviData = null) {
+export async function sendKabengH7EmailIfEligible(
+  record = {},
+  oviData = null,
+  options = {}
+) {
   if (!oviData) {
     return { sent: false, reason: 'OVI belum diinput' }
   }
 
-  const payload = buildKabengH7EmailPayload(record, oviData)
+  const payload = buildKabengH7EmailPayload(
+    record,
+    oviData,
+    new Date().toISOString().slice(0, 10),
+    options
+  )
+
   if (!payload) {
     return {
       sent: false,
@@ -179,14 +280,18 @@ export async function sendKabengH7EmailIfEligible(record = {}, oviData = null) {
   }
 
   try {
-    const { error } = await supabase.functions.invoke('send-ovi-h7-email', {
+    const { data, error } = await supabase.functions.invoke('send-ovi-h7-email', {
       body: payload
     })
     if (error) {
       return { sent: false, reason: error.message, payload }
     }
-    return { sent: true, payload }
+    return { sent: true, data, payload }
   } catch (err) {
-    return { sent: false, reason: err?.message || 'Gagal memanggil fungsi email', payload }
+    return {
+      sent: false,
+      reason: err?.message || 'Gagal memanggil fungsi email',
+      payload
+    }
   }
 }
