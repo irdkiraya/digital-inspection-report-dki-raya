@@ -20,6 +20,7 @@ const inspectionSources = ref([])
 const matchedIrInfo = ref('')
 const nominalInputText = ref('Rp 0')
 const isSaving = ref(false)
+const deletingId = ref('')
 
 const PRIORITY_CONFIG = {
   1: {
@@ -283,7 +284,6 @@ function applyIrRecordToForm(ir) {
 
   const { jasaText, jasaList, nominalVal } = extractIrJasaAndNominal(ir)
 
-  // Jika IR tidak punya jasa/nominal, cek apakah ada data OVI sebelumnya untuk plat yang sama
   const plateKey = normalizePlate(ir.polisi || ir.no_polisi || form.no_polisi)
   const existingOvi = oviItems.value.find(
     (item) => normalizePlate(item.no_polisi) === plateKey && (item.jasa || Number(item.nominal) > 0)
@@ -691,6 +691,41 @@ async function saveMapping() {
   }
 }
 
+async function deleteMapping(item) {
+  if (!item || deletingId.value) return
+  const plateLabel = item.no_polisi || 'data ini'
+  const confirmed = window.confirm(
+    `Hapus data OVI unit ${plateLabel}? Setelah dihapus, data bisa diinput ulang pada tab Remapping.`
+  )
+  if (!confirmed) return
+
+  statusMsg.value = { text: '', type: '' }
+  deletingId.value = String(item.id)
+
+  try {
+    if (item.id && !String(item.id).startsWith('ovi-')) {
+      const { error } = await supabase
+        .from('ovi_remappings')
+        .delete()
+        .eq('id', item.id)
+      if (error) {
+        console.warn('Hapus dari Supabase gagal, hapus data lokal:', error)
+      }
+    }
+
+    const filtered = oviItems.value.filter((row) => String(row.id) !== String(item.id))
+    oviItems.value = filtered
+    persistLocalOvi(filtered)
+
+    statusMsg.value = {
+      text: `Data OVI ${plateLabel} dihapus. Silakan buka tab Remapping untuk input ulang.`,
+      type: 'success'
+    }
+  } finally {
+    deletingId.value = ''
+  }
+}
+
 const recapCounts = computed(() => ({
   total: oviItems.value.length,
   p1: oviItems.value.filter((i) => Number(i.prioritas) === 1).length,
@@ -880,6 +915,7 @@ onMounted(async () => {
                 <th class="py-1.5 px-2">Jasa</th>
                 <th class="py-1.5 px-2">Nominal</th>
                 <th class="py-1.5 px-2">Prioritas</th>
+                <th class="py-1.5 px-2 text-right">Delete</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 text-[10px]">
@@ -900,9 +936,19 @@ onMounted(async () => {
                     P{{ item.prioritas }}
                   </span>
                 </td>
+                <td class="py-1.5 px-2 text-right whitespace-nowrap">
+                  <button
+                    type="button"
+                    :disabled="deletingId === String(item.id)"
+                    @click="deleteMapping(item)"
+                    class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[9px] transition cursor-pointer disabled:opacity-50"
+                  >
+                    {{ deletingId === String(item.id) ? 'Menghapus...' : 'Delete' }}
+                  </button>
+                </td>
               </tr>
               <tr v-if="!filteredRecapItems.length">
-                <td colspan="4" class="text-center py-4 text-slate-400 text-[10px]">
+                <td colspan="5" class="text-center py-4 text-slate-400 text-[10px]">
                   Belum ada data rekapan.
                 </td>
               </tr>
