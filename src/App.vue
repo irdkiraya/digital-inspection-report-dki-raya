@@ -3,7 +3,7 @@ import { ref, onMounted } from 'vue'
 import ListView from './views/ListView.vue'
 import FormView from './views/FormView.vue'
 import LoginView from './views/LoginView.vue'
-import AttendanceViews from './views/AttendanceViews.vue'
+import KedatanganView from './views/KedatanganView.vue'
 import OviView from './views/OviView.vue'
 import DetailModal from './components/DetailModal.vue'
 import { deleteInspectionRecord } from './services/inspectionsServicesSupabase.js'
@@ -230,7 +230,7 @@ async function onDelete(r) {
             <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y pb-20 md:pb-4 bg-[#F8FAFC]/60">
               <ListView v-if="page === 'list' && ['sa', 'kabeng'].includes(currentProfile.role)" :key="refreshKey" :rows="rows" @detail="sel = $event" @edit="onEdit" @remove="onDelete" />
               <FormView v-else-if="page === 'form'" :initialData="editItem" @save="onSave" />
-              <AttendanceViews v-else-if="page === 'attendance'" @detail="sel = $event" />
+              <KedatanganView v-else-if="page === 'attendance'" :totalReportsOverride="rows.length" @detail="sel = $event" />
               <OviView v-else-if="page === 'ovi'" :rows="rows" />
             </div>
           </main>
