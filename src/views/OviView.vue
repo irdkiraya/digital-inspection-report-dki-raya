@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { supabase } from '../supabase'
 import { sampleData } from '../data'
 
@@ -16,6 +16,7 @@ const searchQuery = ref('')
 const statusMsg = ref({ text: '', type: '' })
 const oviItems = ref([])
 const inspectionSources = ref([])
+const matchedIrInfo = ref('')
 
 const PRIORITY_CONFIG = {
   1: {
@@ -41,15 +42,101 @@ const PRIORITY_CONFIG = {
 const getTodayStr = () => new Date().toISOString().slice(0, 10)
 
 const form = reactive({
-  selectedInspectionId: '',
+  inspection_id: '',
   tanggal_inspeksi: getTodayStr(),
-  nama_customer: '',
   no_polisi: '',
+  nama_customer: '',
   advisor: '',
-  komponen: '',
+  jasa: '',
+  jasa_list: [],
+  nominal: 0,
   prioritas: 1,
   bulan_target: 2
 })
+
+function formatRupiah(val) {
+  const num = Number(val || 0)
+  return 'Rp ' + num.toLocaleString('id-ID')
+}
+
+function parseNominalInput(raw) {
+  const digitsOnly = String(raw ?? '').replace(/\D/g, '')
+  return Number(digitsOnly || 0)
+}
+
+function extractIrJasaAndNominal(ir) {
+  const items = Array.isArray(ir?.items) ? ir.items : []
+  const orderedJasa = items
+    .map((it, idx) => {
+      const label = String(it?.jasa || it?.nama || it?.komponen || '').trim()
+      if (!label) return ''
+      const qty = Number(it?.qty || 1)
+      return qty > 1 ? `${idx + 1}. ${label} (${qty}x)` : `${idx + 1}. ${label}`
+    })
+    .filter(Boolean)
+
+  const jasaText = orderedJasa.length
+    ? orderedJasa.join(', ')
+    : String(ir?.jasa || ir?.komponen || '').trim()
+
+  const sumFromItems = items.reduce((acc, it) => {
+    const qty = Number(it?.qty || 0)
+    const harga = Number(it?.harga || 0)
+    const lineTotal = it?.total !== undefined ? Number(it.total) : qty * harga
+    return acc + (Number.isFinite(lineTotal) ? lineTotal : 0)
+  }, 0)
+
+  const nominalVal =
+    sumFromItems > 0
+      ? sumFromItems
+      : Number(ir?.nominal || ir?.total || 0)
+
+  return {
+    jasaText,
+    jasaList: orderedJasa,
+    nominalVal
+  }
+}
+
+function applyIrRecordToForm(ir) {
+  if (!ir) return
+  form.inspection_id = ir.id ? String(ir.id) : ''
+  form.tanggal_inspeksi = (ir.tanggal || getTodayStr()).slice(0, 10)
+  form.nama_customer = ir.nama || ir.nama_customer || ''
+  form.advisor = ir.advisor || ''
+  const { jasaText, jasaList, nominalVal } = extractIrJasaAndNominal(ir)
+  form.jasa = jasaText
+  form.jasa_list = jasaList
+  form.nominal = nominalVal
+  matchedIrInfo.value = `Data IR ditemukan (${ir.tanggal || '-'})`
+}
+
+function normalizePlate(val) {
+  return String(val || '')
+    .replace(/\s+/g, '')
+    .toUpperCase()
+}
+
+watch(
+  () => form.no_polisi,
+  (newVal) => {
+    const cleanInput = normalizePlate(newVal)
+    if (!cleanInput) {
+      matchedIrInfo.value = ''
+      return
+    }
+    const exactOrPrefix = inspectionSources.value.find((item) => {
+      const plate = normalizePlate(item.polisi || item.no_polisi)
+      return plate === cleanInput || (cleanInput.length >= 4 && plate.startsWith(cleanInput))
+    })
+    if (exactOrPrefix) {
+      applyIrRecordToForm(exactOrPrefix)
+    } else {
+      form.inspection_id = ''
+      matchedIrInfo.value = ''
+    }
+  }
+)
 
 function getActiveProfile() {
   try {
@@ -96,8 +183,19 @@ function addMonthsSafe(dateStr, monthsToAdd) {
   return formatDateLocal(new Date(targetYear, normalizedMonth, safeDay))
 }
 
+function minusDaysSafe(dateStr, daysToSubtract) {
+  const parts = (dateStr || getTodayStr()).split('-').map(Number)
+  const dt = new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1)
+  dt.setDate(dt.getDate() - Number(daysToSubtract || 7))
+  return formatDateLocal(dt)
+}
+
 const computedDueDate = computed(() =>
   addMonthsSafe(form.tanggal_inspeksi, form.bulan_target)
+)
+
+const computedH7Date = computed(() =>
+  minusDaysSafe(computedDueDate.value, 7)
 )
 
 function onPriorityChange() {
@@ -105,18 +203,25 @@ function onPriorityChange() {
   form.bulan_target = cfg.defaultMonths
 }
 
-function onSelectInspection() {
-  const found = inspectionSources.value.find(
-    (item) => String(item.id) === String(form.selectedInspectionId)
-  )
-  if (!found) return
-  form.tanggal_inspeksi = (found.tanggal || getTodayStr()).slice(0, 10)
-  form.nama_customer = found.nama || ''
-  form.no_polisi = found.polisi || ''
-  form.advisor = found.advisor || ''
-  if (Array.isArray(found.items) && found.items.length > 0) {
-    form.komponen = found.items[0].jasa || ''
-  }
+function buildCompleteKabengEmail(data) {
+  const jasaFormatted = Array.isArray(data.jasa_list) && data.jasa_list.length
+    ? data.jasa_list.join('\n')
+    : data.jasa
+
+  return [
+    'Kepada Yth. Kepala Bengkel,',
+    '',
+    `Sehubungan dengan telah masuknya periode H-7 untuk unit ${data.no_polisi} atas nama ${data.nama_customer}, kami lampirkan kembali dokumen Inspection Report beserta rincian estimasi biaya. Mohon dikoordinasikan ke bagian terkait.`,
+    '',
+    'Rincian Data OVI & Estimasi:',
+    `- No. Polisi: ${data.no_polisi}`,
+    `- Nama Customer: ${data.nama_customer}`,
+    `- Tanggal Pemeriksaan IR: ${data.tanggal_inspeksi}`,
+    `- Prioritas: Prioritas ${data.prioritas} (${PRIORITY_CONFIG[data.prioritas]?.rangeText || ''})`,
+    `- Target Penggantian: ${data.tanggal_jatuh_tempo}`,
+    `- Jasa (Urutan IR):\n${jasaFormatted}`,
+    `- Estimasi Nominal: ${formatRupiah(data.nominal)}`
+  ].join('\n')
 }
 
 async function loadInspections() {
@@ -128,7 +233,7 @@ async function loadInspections() {
         .select('*')
         .in('id_profile', ids)
         .order('tanggal', { ascending: false })
-        .limit(50)
+        .limit(100)
 
       if (!error && Array.isArray(data) && data.length > 0) {
         inspectionSources.value = data
@@ -203,30 +308,44 @@ async function loadOviData() {
 
 async function saveMapping() {
   statusMsg.value = { text: '', type: '' }
-  if (!form.nama_customer.trim() || !form.no_polisi.trim() || !form.komponen.trim()) {
+  if (!form.no_polisi.trim() || !form.nama_customer.trim() || !form.jasa.trim()) {
     statusMsg.value = {
-      text: 'Nama customer, nomor polisi, dan komponen wajib diisi.',
+      text: 'No. Polisi, Nama Customer, dan Jasa wajib diisi.',
       type: 'error'
     }
     return
   }
 
   const profile = getActiveProfile()
-  const payload = {
+  const basePayload = {
     id:
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID()
         : `ovi-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     id_profile: profile?.id || null,
-    inspection_id: form.selectedInspectionId ? String(form.selectedInspectionId) : null,
+    inspection_id: form.inspection_id || null,
     tanggal_inspeksi: form.tanggal_inspeksi,
-    nama_customer: form.nama_customer.trim(),
     no_polisi: form.no_polisi.trim().toUpperCase(),
+    nama_customer: form.nama_customer.trim(),
     advisor: form.advisor.trim() || profile?.nama || 'Service Advisor',
-    komponen: form.komponen.trim(),
+    jasa: form.jasa.trim(),
+    jasa_list:
+      Array.isArray(form.jasa_list) && form.jasa_list.length
+        ? form.jasa_list
+        : form.jasa
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+    nominal: Number(form.nominal || 0),
     prioritas: Number(form.prioritas),
     estimasi_bulan: Number(form.bulan_target),
-    tanggal_jatuh_tempo: computedDueDate.value
+    tanggal_jatuh_tempo: computedDueDate.value,
+    tanggal_reminder_h7: computedH7Date.value
+  }
+
+  const payload = {
+    ...basePayload,
+    email_kabeng_body: buildCompleteKabengEmail(basePayload)
   }
 
   if (profile?.id) {
@@ -248,9 +367,16 @@ async function saveMapping() {
   oviItems.value = updated
   persistLocalOvi(updated)
 
-  form.komponen = ''
+  form.no_polisi = ''
+  form.nama_customer = ''
+  form.jasa = ''
+  form.jasa_list = []
+  form.nominal = 0
+  form.inspection_id = ''
+  matchedIrInfo.value = ''
+
   statusMsg.value = {
-    text: `Prioritas ${payload.prioritas} tersimpan (${payload.no_polisi}).`,
+    text: `Data OVI ${payload.no_polisi} (${formatRupiah(payload.nominal)}) & format email Kepala Bengkel tersimpan.`,
     type: 'success'
   }
 }
@@ -271,7 +397,7 @@ const filteredRecapItems = computed(() => {
       !q ||
       (item.no_polisi || '').toLowerCase().includes(q) ||
       (item.nama_customer || '').toLowerCase().includes(q) ||
-      (item.komponen || '').toLowerCase().includes(q)
+      (item.jasa || '').toLowerCase().includes(q)
     return matchPrio && matchQuery
   })
 })
@@ -336,21 +462,23 @@ onMounted(async () => {
       </div>
 
       <div v-if="activeTab === 'mapping'" class="bg-white rounded-2xl border border-slate-200/90 p-2.5 space-y-2 shadow-2xs">
-        <div class="space-y-0.5">
-          <label class="text-[9px] font-bold text-slate-700 uppercase">Inspection Report</label>
-          <select
-            v-model="form.selectedInspectionId"
-            @change="onSelectInspection"
-            class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2 py-1 text-[11px] text-slate-800 focus:bg-white focus:outline-none focus:border-blue-600"
-          >
-            <option value="">-- Pilih Data Inspeksi (Opsional) --</option>
-            <option v-for="ins in inspectionSources" :key="ins.id" :value="ins.id">
-              {{ ins.polisi }} · {{ ins.nama }} ({{ ins.tanggal }})
-            </option>
-          </select>
-        </div>
-
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+          <div class="space-y-0.5">
+            <label class="text-[9px] font-bold text-slate-700 uppercase">No. Polisi (Cari IR) *</label>
+            <input
+              v-model="form.no_polisi"
+              list="ir-plate-options"
+              placeholder="Ketik B 9667 PCV"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2 py-1 text-[11px] font-bold text-slate-800 uppercase focus:bg-white focus:outline-none focus:border-blue-600"
+            />
+            <datalist id="ir-plate-options">
+              <option v-for="ins in inspectionSources" :key="ins.id" :value="ins.polisi || ins.no_polisi">
+                {{ ins.nama }} ({{ ins.tanggal }})
+              </option>
+            </datalist>
+            <p v-if="matchedIrInfo" class="text-[8px] font-bold text-emerald-600 truncate">{{ matchedIrInfo }}</p>
+          </div>
+
           <div class="space-y-0.5">
             <label class="text-[9px] font-bold text-slate-700 uppercase">Tgl Input *</label>
             <input
@@ -359,31 +487,37 @@ onMounted(async () => {
               class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2 py-1 text-[11px] text-slate-800"
             />
           </div>
-          <div class="space-y-0.5">
-            <label class="text-[9px] font-bold text-slate-700 uppercase">No. Polisi *</label>
-            <input
-              v-model="form.no_polisi"
-              placeholder="B 1234 XYZ"
-              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2 py-1 text-[11px] text-slate-800 uppercase"
-            />
-          </div>
-          <div class="space-y-0.5">
+
+          <div class="space-y-0.5 col-span-2 sm:col-span-1">
             <label class="text-[9px] font-bold text-slate-700 uppercase">Customer *</label>
             <input
               v-model="form.nama_customer"
-              placeholder="Nama pelanggan"
+              placeholder="Otomatis dari IR"
               class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2 py-1 text-[11px] text-slate-800"
             />
           </div>
-          <div class="space-y-0.5">
-            <label class="text-[9px] font-bold text-slate-700 uppercase">Komponen *</label>
-            <input
-              v-model="form.komponen"
-              placeholder="Mis. Kopling"
-              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2 py-1 text-[11px] text-slate-800"
-            />
-          </div>
+
           <div class="space-y-0.5 col-span-2">
+            <label class="text-[9px] font-bold text-slate-700 uppercase">Jasa (Urutan IR) *</label>
+            <input
+              v-model="form.jasa"
+              placeholder="Otomatis sesuai urutan Jasa pada IR"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2 py-1 text-[11px] text-slate-800"
+            />
+          </div>
+
+          <div class="space-y-0.5">
+            <label class="text-[9px] font-bold text-slate-700 uppercase">Nominal *</label>
+            <input
+              type="text"
+              :value="formatRupiah(form.nominal)"
+              @input="form.nominal = parseNominalInput($event.target.value)"
+              placeholder="Rp 0"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2 py-1 text-[11px] font-bold text-slate-800"
+            />
+          </div>
+
+          <div class="space-y-0.5 col-span-2 sm:col-span-3">
             <label class="text-[9px] font-bold text-slate-700 uppercase">Skala Prioritas</label>
             <select
               v-model.number="form.prioritas"
@@ -413,7 +547,7 @@ onMounted(async () => {
         <div class="flex items-center gap-1.5">
           <input
             v-model="searchQuery"
-            placeholder="Cari nopol, nama, komponen..."
+            placeholder="Cari nopol, nama, jasa..."
             class="bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1 text-[11px] text-slate-800 flex-1 min-w-0"
           />
           <select
@@ -432,9 +566,9 @@ onMounted(async () => {
             <thead>
               <tr class="bg-slate-100/80 border-b border-slate-200 text-[9px] font-bold text-slate-700 uppercase">
                 <th class="py-1.5 px-2">Unit</th>
-                <th class="py-1.5 px-2">Komponen</th>
+                <th class="py-1.5 px-2">Jasa</th>
+                <th class="py-1.5 px-2">Nominal</th>
                 <th class="py-1.5 px-2">Prioritas</th>
-                <th class="py-1.5 px-2">Target</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 text-[10px]">
@@ -443,7 +577,10 @@ onMounted(async () => {
                   <span class="font-extrabold text-slate-900">{{ item.no_polisi }}</span>
                   <span class="text-slate-500 block text-[9px]">{{ item.nama_customer }}</span>
                 </td>
-                <td class="py-1.5 px-2 font-semibold text-slate-800">{{ item.komponen }}</td>
+                <td class="py-1.5 px-2 font-semibold text-slate-800">{{ item.jasa }}</td>
+                <td class="py-1.5 px-2 font-bold text-slate-700 whitespace-nowrap">
+                  {{ formatRupiah(item.nominal) }}
+                </td>
                 <td class="py-1.5 px-2">
                   <span
                     class="px-1.5 py-0.5 rounded-md border text-[9px] font-bold inline-block"
@@ -451,9 +588,6 @@ onMounted(async () => {
                   >
                     P{{ item.prioritas }}
                   </span>
-                </td>
-                <td class="py-1.5 px-2 font-bold text-slate-700">
-                  {{ item.tanggal_jatuh_tempo }}
                 </td>
               </tr>
               <tr v-if="!filteredRecapItems.length">
