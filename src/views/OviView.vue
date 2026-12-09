@@ -17,6 +17,7 @@ const statusMsg = ref({ text: '', type: '' })
 const oviItems = ref([])
 const inspectionSources = ref([])
 const matchedIrInfo = ref('')
+const nominalInputText = ref('Rp 0')
 
 const PRIORITY_CONFIG = {
   1: {
@@ -56,40 +57,163 @@ const form = reactive({
 
 function formatRupiah(val) {
   const num = Number(val || 0)
-  return 'Rp ' + num.toLocaleString('id-ID')
+  return 'Rp ' + (Number.isFinite(num) ? num : 0).toLocaleString('id-ID')
 }
 
-function parseNominalInput(raw) {
-  const digitsOnly = String(raw ?? '').replace(/\D/g, '')
-  return Number(digitsOnly || 0)
+function parseNumberFlexible(val) {
+  if (typeof val === 'number') {
+    return Number.isFinite(val) ? val : 0
+  }
+  if (!val) return 0
+  const str = String(val).trim()
+  // Jika format angka desimal standar seperti "633000.00" atau "633000"
+  if (/^\d+(\.\d+)?$/.test(str)) {
+    return Math.round(Number(str))
+  }
+  // Hapus "Rp", spasi, dan titik/koma pemisah ribuan
+  const cleaned = str.replace(/rp/gi, '').replace(/[^\d,-]/g, '')
+  if (/,\d{1,2}$/.test(cleaned)) {
+    const beforeComma = cleaned.split(',')[0].replace(/\D/g, '')
+    return Number(beforeComma || 0)
+  }
+  return Number(cleaned.replace(/\D/g, '') || 0)
+}
+
+function safeParseJson(val) {
+  if (typeof val !== 'string') return val
+  const trimmed = val.trim()
+  if (
+    (trimmed.startsWith('[') && trimmed.endsWith(']')) ||
+    (trimmed.startsWith('{') && trimmed.endsWith('}'))
+  ) {
+    try {
+      return JSON.parse(trimmed)
+    } catch {
+      return val
+    }
+  }
+  return val
+}
+
+function normalizeItemsArray(rawVal) {
+  const parsed = safeParseJson(rawVal)
+  if (Array.isArray(parsed)) {
+    return parsed
+  }
+  if (parsed && typeof parsed === 'object') {
+    if (Array.isArray(parsed.items)) return parsed.items
+    if (Array.isArray(parsed.jasa)) return parsed.jasa
+    if (Array.isArray(parsed.detail)) return parsed.detail
+  }
+  return []
+}
+
+function pickItemServiceName(it) {
+  if (!it) return ''
+  if (typeof it === 'string') return it.trim()
+  return String(
+    it.jasa ??
+      it.nama_jasa ??
+      it.namaJasa ??
+      it.jasa_sparepart ??
+      it.jasaSparepart ??
+      it.sparepart ??
+      it.komponen ??
+      it.pekerjaan ??
+      it.item ??
+      it.nama ??
+      it.name ??
+      it.deskripsi ??
+      ''
+  ).trim()
+}
+
+function pickItemAmount(it) {
+  if (!it || typeof it !== 'object') return 0
+  const directTotal =
+    it.total ??
+    it.harga_total ??
+    it.hargaTotal ??
+    it.subtotal ??
+    it.sub_total ??
+    it.jumlah_harga ??
+    it.nominal ??
+    it.biaya
+  if (directTotal !== undefined && directTotal !== null && directTotal !== '') {
+    return parseNumberFlexible(directTotal)
+  }
+  const qtyRaw = it.qty ?? it.jumlah ?? 1
+  const qty = parseNumberFlexible(qtyRaw) || 1
+  const harga = parseNumberFlexible(
+    it.harga ?? it.harga_satuan ?? it.hargaSatuan ?? it.tarif ?? it.price ?? 0
+  )
+  return qty * harga
 }
 
 function extractIrJasaAndNominal(ir) {
-  const items = Array.isArray(ir?.items) ? ir.items : []
+  const candidateArrays = [
+    normalizeItemsArray(ir?.items),
+    normalizeItemsArray(ir?.rincian),
+    normalizeItemsArray(ir?.detail_items),
+    normalizeItemsArray(ir?.detailItems),
+    normalizeItemsArray(ir?.jasa_items),
+    normalizeItemsArray(ir?.jasaItems)
+  ]
+
+  const items = candidateArrays.find((arr) => arr.length > 0) || []
+
   const orderedJasa = items
     .map((it, idx) => {
-      const label = String(it?.jasa || it?.nama || it?.komponen || '').trim()
+      const label = pickItemServiceName(it)
       if (!label) return ''
-      const qty = Number(it?.qty || 1)
+      const qty =
+        typeof it === 'object' && it !== null
+          ? parseNumberFlexible(it.qty ?? it.jumlah ?? 1)
+          : 1
       return qty > 1 ? `${idx + 1}. ${label} (${qty}x)` : `${idx + 1}. ${label}`
     })
     .filter(Boolean)
 
-  const jasaText = orderedJasa.length
-    ? orderedJasa.join(', ')
-    : String(ir?.jasa || ir?.komponen || '').trim()
+  let jasaText = orderedJasa.join(', ')
 
-  const sumFromItems = items.reduce((acc, it) => {
-    const qty = Number(it?.qty || 0)
-    const harga = Number(it?.harga || 0)
-    const lineTotal = it?.total !== undefined ? Number(it.total) : qty * harga
-    return acc + (Number.isFinite(lineTotal) ? lineTotal : 0)
-  }, 0)
+  if (!jasaText) {
+    const fallbackJasaRaw =
+      ir?.jasa ??
+      ir?.nama_jasa ??
+      ir?.jasa_sparepart ??
+      ir?.komponen ??
+      ir?.pekerjaan ??
+      ''
+    const parsedFallback = safeParseJson(fallbackJasaRaw)
+    if (Array.isArray(parsedFallback)) {
+      const listFromArr = parsedFallback
+        .map((x, i) => `${i + 1}. ${pickItemServiceName(x)}`)
+        .filter((s) => s.length > 3)
+      jasaText = listFromArr.join(', ')
+      if (listFromArr.length > 0 && orderedJasa.length === 0) {
+        orderedJasa.push(...listFromArr)
+      }
+    } else if (typeof parsedFallback === 'string') {
+      jasaText = parsedFallback.trim()
+    }
+  }
 
-  const nominalVal =
-    sumFromItems > 0
-      ? sumFromItems
-      : Number(ir?.nominal || ir?.total || 0)
+  const sumFromItems = items.reduce((acc, it) => acc + pickItemAmount(it), 0)
+
+  const headerNominal = parseNumberFlexible(
+    ir?.nominal ??
+      ir?.total ??
+      ir?.total_biaya ??
+      ir?.totalBiaya ??
+      ir?.grand_total ??
+      ir?.grandTotal ??
+      ir?.estimasi ??
+      ir?.estimasi_biaya ??
+      ir?.biaya ??
+      0
+  )
+
+  const nominalVal = sumFromItems > 0 ? sumFromItems : headerNominal
 
   return {
     jasaText,
@@ -101,14 +225,26 @@ function extractIrJasaAndNominal(ir) {
 function applyIrRecordToForm(ir) {
   if (!ir) return
   form.inspection_id = ir.id ? String(ir.id) : ''
-  form.tanggal_inspeksi = (ir.tanggal || getTodayStr()).slice(0, 10)
-  form.nama_customer = ir.nama || ir.nama_customer || ''
-  form.advisor = ir.advisor || ''
+  form.tanggal_inspeksi = String(ir.tanggal || ir.tanggal_inspeksi || getTodayStr()).slice(0, 10)
+  form.nama_customer = String(ir.nama || ir.nama_customer || ir.customer || '').trim()
+  form.advisor = String(ir.advisor || ir.nama_sa || '').trim()
+
   const { jasaText, jasaList, nominalVal } = extractIrJasaAndNominal(ir)
   form.jasa = jasaText
   form.jasa_list = jasaList
   form.nominal = nominalVal
-  matchedIrInfo.value = `Data IR ditemukan (${ir.tanggal || '-'})`
+  nominalInputText.value = formatRupiah(nominalVal)
+
+  const tglLabel = form.tanggal_inspeksi || '-'
+  matchedIrInfo.value = jasaText
+    ? `Data IR ditemukan (${tglLabel}) · ${jasaList.length || 1} jasa · ${formatRupiah(nominalVal)}`
+    : `Data IR ditemukan (${tglLabel}) — jasa/nominal di IR kosong, silakan lengkapi`
+}
+
+function onNominalInput(e) {
+  const val = parseNumberFlexible(e.target.value)
+  form.nominal = val
+  nominalInputText.value = formatRupiah(val)
 }
 
 function normalizePlate(val) {
@@ -117,20 +253,31 @@ function normalizePlate(val) {
     .toUpperCase()
 }
 
+function findMatchingIr(plateRaw) {
+  const cleanInput = normalizePlate(plateRaw)
+  if (!cleanInput) return null
+
+  const exact = inspectionSources.value.find(
+    (item) => normalizePlate(item.polisi || item.no_polisi) === cleanInput
+  )
+  if (exact) return exact
+
+  if (cleanInput.length >= 4) {
+    return (
+      inspectionSources.value.find((item) =>
+        normalizePlate(item.polisi || item.no_polisi).startsWith(cleanInput)
+      ) || null
+    )
+  }
+  return null
+}
+
 watch(
   () => form.no_polisi,
   (newVal) => {
-    const cleanInput = normalizePlate(newVal)
-    if (!cleanInput) {
-      matchedIrInfo.value = ''
-      return
-    }
-    const exactOrPrefix = inspectionSources.value.find((item) => {
-      const plate = normalizePlate(item.polisi || item.no_polisi)
-      return plate === cleanInput || (cleanInput.length >= 4 && plate.startsWith(cleanInput))
-    })
-    if (exactOrPrefix) {
-      applyIrRecordToForm(exactOrPrefix)
+    const matched = findMatchingIr(newVal)
+    if (matched) {
+      applyIrRecordToForm(matched)
     } else {
       form.inspection_id = ''
       matchedIrInfo.value = ''
@@ -204,9 +351,10 @@ function onPriorityChange() {
 }
 
 function buildCompleteKabengEmail(data) {
-  const jasaFormatted = Array.isArray(data.jasa_list) && data.jasa_list.length
-    ? data.jasa_list.join('\n')
-    : data.jasa
+  const jasaFormatted =
+    Array.isArray(data.jasa_list) && data.jasa_list.length
+      ? data.jasa_list.join('\n')
+      : data.jasa
 
   return [
     'Kepada Yth. Kepala Bengkel,',
@@ -226,6 +374,20 @@ function buildCompleteKabengEmail(data) {
 
 async function loadInspections() {
   const ids = getTargetProfileIds()
+  const mergedMap = new Map()
+
+  const addSourceRows = (arr) => {
+    if (!Array.isArray(arr)) return
+    for (const row of arr) {
+      if (!row) continue
+      const key = row.id ? String(row.id) : normalizePlate(row.polisi || row.no_polisi)
+      if (key) mergedMap.set(key, row)
+    }
+  }
+
+  addSourceRows(sampleData)
+  addSourceRows(props.rows)
+
   try {
     if (ids.length > 0) {
       const { data, error } = await supabase
@@ -236,14 +398,20 @@ async function loadInspections() {
         .limit(100)
 
       if (!error && Array.isArray(data) && data.length > 0) {
-        inspectionSources.value = data
-        return
+        addSourceRows(data)
       }
     }
   } catch (err) {
     console.warn('Fallback sumber inspeksi lokal:', err)
   }
-  inspectionSources.value = props.rows && props.rows.length ? props.rows : sampleData
+
+  inspectionSources.value = Array.from(mergedMap.values())
+
+  // Jika no_polisi sudah terisi saat mount, terapkan otomatis
+  if (form.no_polisi) {
+    const matched = findMatchingIr(form.no_polisi)
+    if (matched) applyIrRecordToForm(matched)
+  }
 }
 
 function getLocalStorageKey() {
@@ -317,6 +485,14 @@ async function saveMapping() {
   }
 
   const profile = getActiveProfile()
+  const jasaListFinal =
+    Array.isArray(form.jasa_list) && form.jasa_list.length
+      ? form.jasa_list
+      : form.jasa
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+
   const basePayload = {
     id:
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -329,13 +505,7 @@ async function saveMapping() {
     nama_customer: form.nama_customer.trim(),
     advisor: form.advisor.trim() || profile?.nama || 'Service Advisor',
     jasa: form.jasa.trim(),
-    jasa_list:
-      Array.isArray(form.jasa_list) && form.jasa_list.length
-        ? form.jasa_list
-        : form.jasa
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean),
+    jasa_list: jasaListFinal,
     nominal: Number(form.nominal || 0),
     prioritas: Number(form.prioritas),
     estimasi_bulan: Number(form.bulan_target),
@@ -372,6 +542,7 @@ async function saveMapping() {
   form.jasa = ''
   form.jasa_list = []
   form.nominal = 0
+  nominalInputText.value = 'Rp 0'
   form.inspection_id = ''
   matchedIrInfo.value = ''
 
@@ -468,7 +639,7 @@ onMounted(async () => {
             <input
               v-model="form.no_polisi"
               list="ir-plate-options"
-              placeholder="Ketik B 9667 PCV"
+              placeholder="Ketik A1224XG"
               class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2 py-1 text-[11px] font-bold text-slate-800 uppercase focus:bg-white focus:outline-none focus:border-blue-600"
             />
             <datalist id="ir-plate-options">
@@ -510,8 +681,8 @@ onMounted(async () => {
             <label class="text-[9px] font-bold text-slate-700 uppercase">Nominal *</label>
             <input
               type="text"
-              :value="formatRupiah(form.nominal)"
-              @input="form.nominal = parseNominalInput($event.target.value)"
+              :value="nominalInputText"
+              @input="onNominalInput"
               placeholder="Rp 0"
               class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2 py-1 text-[11px] font-bold text-slate-800"
             />
