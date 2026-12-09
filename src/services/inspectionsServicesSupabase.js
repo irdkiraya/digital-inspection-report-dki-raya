@@ -119,6 +119,11 @@ export async function fetchInspectionsByProfile(profileId) {
         id: row.id,
         id_profile: row.id_profile,
         tanggal: row.tanggal || detail.tanggal,
+        nama: row.nama || detail.nama || '',
+        advisor: row.advisor || detail.advisor || '',
+        telp: row.telp || detail.telp || '',
+        polisi: row.polisi || detail.polisi || '',
+        rencana: row.rencana || detail.rencana || '',
         foto_url: row.foto_url || detail.foto_url || null,
         created_at: row.created_at
       }
@@ -158,7 +163,7 @@ export async function uploadInspectionPhoto(file, profileId) {
 }
 
 /**
- * Menyimpan data inspeksi baru atau memperbarui data yang sudah ada (Format JSONB data_inspeksi)
+ * Menyimpan data inspeksi baru atau memperbarui data yang sudah ada (Format JSONB data_inspeksi + kolom utama)
  */
 export async function saveInspectionRecord(record, profileId, isEdit = false) {
   try {
@@ -190,11 +195,11 @@ export async function saveInspectionRecord(record, profileId, isEdit = false) {
 
     const payloadJson = {
       nama: (record.nama || '').trim(),
-      advisor: record.advisor || '',
-      telp: record.telp || '',
-      namaMekanik: record.namaMekanik || '',
+      advisor: (record.advisor || '').trim(),
+      telp: (record.telp || '').trim(),
+      namaMekanik: (record.namaMekanik || '').trim(),
       polisi: (record.polisi || '').toUpperCase().trim(),
-      rencana: record.rencana || '',
+      rencana: (record.rencana || '').trim(),
       items: normalizedItems,
       total: computedTotal
     }
@@ -209,6 +214,11 @@ export async function saveInspectionRecord(record, profileId, isEdit = false) {
         .from('inspeksi')
         .update({
           tanggal: record.tanggal,
+          nama: payloadJson.nama,
+          advisor: payloadJson.advisor,
+          telp: payloadJson.telp,
+          polisi: payloadJson.polisi,
+          rencana: payloadJson.rencana,
           data_inspeksi: payloadJson,
           foto_url: serializedPhotos
         })
@@ -234,6 +244,11 @@ export async function saveInspectionRecord(record, profileId, isEdit = false) {
           id: generatedId,
           id_profile: cleanProfileId,
           tanggal: record.tanggal,
+          nama: payloadJson.nama,
+          advisor: payloadJson.advisor,
+          telp: payloadJson.telp,
+          polisi: payloadJson.polisi,
+          rencana: payloadJson.rencana,
           data_inspeksi: payloadJson,
           foto_url: serializedPhotos
         }])
