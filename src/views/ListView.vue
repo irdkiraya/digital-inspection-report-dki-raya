@@ -111,7 +111,6 @@ const getTargetProfileIds = () => {
     const profile = JSON.parse(localStorage.getItem('active_profile')) || {}
     const email = (profile.email || '').toLowerCase()
 
-    // Otorisasi khusus Kabeng Serang: gabungkan ID profil dirinya sendiri serta team ID Serang
     if (email === 'kabeng@serang.com') {
       const teamIds = JSON.parse(localStorage.getItem('serang_team_ids') || '[]')
       if (Array.isArray(teamIds) && teamIds.length) {
@@ -132,7 +131,6 @@ const getTargetProfileIds = () => {
   }
 }
 
-// Normalisasi data dari kolom JSONB data_inspeksi agar kompatibel dengan tampilan tabel
 function normalizeInspectionRow(row) {
   const detailObj = parseJsonSafe(row.data_inspeksi, {})
   const detail = detailObj && typeof detailObj === 'object' ? detailObj : {}
@@ -156,7 +154,6 @@ function normalizeInspectionRow(row) {
   return merged
 }
 
-// Fungsi mengambil data dari database Supabase dengan Pagination & Filter Tanggal
 async function loadData() {
   const targetIds = getTargetProfileIds()
   if (!targetIds.length) return
@@ -192,7 +189,6 @@ async function loadData() {
   }
 }
 
-// Fungsi Export Excel yang mengambil SELURUH data gabungan sesuai filter
 async function handleExportExcel() {
   const targetIds = getTargetProfileIds()
   if (!targetIds.length) return
@@ -233,7 +229,7 @@ async function handleExportExcel() {
 
     const worksheet = XLSX.utils.json_to_sheet(formattedData)
     const workbook = XLSX.utils.book_new()
-    XLSX.book_append_sheet(workbook, worksheet, 'Data Inspeksi')
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Data Inspeksi')
 
     const fileName = `Laporan_Inspeksi_Gabungan_${startDate.value || 'Semua'}_sd_${endDate.value || 'Semua'}.xlsx`
     XLSX.writeFile(workbook, fileName)
