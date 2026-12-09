@@ -104,13 +104,14 @@ export async function fetchInspectionsByProfile(profileId) {
     const formatted = (data || []).map((row) => {
       const detail = parseJsonObjectSafe(row.data_inspeksi)
       const normalizedItems = Array.isArray(detail.items) ? detail.items : []
+      const sumFromItems = normalizedItems.reduce(
+        (sum, it) => sum + ((Number(it?.qty) || 1) * (Number(it?.harga) || 0)),
+        0
+      )
       const computedTotal =
-        typeof detail.total === 'number'
-          ? detail.total
-          : normalizedItems.reduce(
-              (sum, it) => sum + ((Number(it?.qty) || 1) * (Number(it?.harga) || 0)),
-              0
-            )
+        sumFromItems > 0
+          ? sumFromItems
+          : (typeof detail.total === 'number' ? detail.total : Number(detail.total) || 0)
 
       return {
         ...detail,
