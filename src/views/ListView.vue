@@ -52,6 +52,7 @@ function normalizeItemsList(rawItems) {
     if (Array.isArray(parsed.items)) return parsed.items
     if (Array.isArray(parsed.rincian)) return parsed.rincian
     if (Array.isArray(parsed.detail)) return parsed.detail
+    if (Array.isArray(parsed.detail_items)) return parsed.detail_items
   }
   return []
 }
@@ -59,8 +60,16 @@ function normalizeItemsList(rawItems) {
 function computeInspectionTotal(row) {
   if (!row || typeof row !== 'object') return 0
 
+  const detailObj = parseJsonSafe(row.data_inspeksi, {})
+  const detail = detailObj && typeof detailObj === 'object' ? detailObj : {}
+
   const items = normalizeItemsList(
-    row.items ?? row.rincian ?? row.detail_items ?? row.data_inspeksi?.items
+    row.items ??
+      row.rincian ??
+      row.detail_items ??
+      detail.items ??
+      detail.rincian ??
+      detail.detail_items
   )
 
   if (items.length > 0) {
@@ -74,7 +83,8 @@ function computeInspectionTotal(row) {
         it.hargaTotal ??
         it.total ??
         it.jumlah_harga ??
-        it.nominal
+        it.nominal ??
+        it.biaya
 
       if (explicitSubtotal !== undefined && explicitSubtotal !== null && explicitSubtotal !== '') {
         return acc + parseAmountSafe(explicitSubtotal)
@@ -82,7 +92,13 @@ function computeInspectionTotal(row) {
 
       const qty = parseAmountSafe(it.qty ?? it.jumlah ?? 1) || 1
       const harga = parseAmountSafe(
-        it.harga ?? it.harga_satuan ?? it.hargaSatuan ?? it.tarif ?? it.price ?? 0
+        it.harga ??
+          it.harga_satuan ??
+          it.hargaSatuan ??
+          it.tarif ??
+          it.price ??
+          it.nominal ??
+          0
       )
       return acc + qty * harga
     }, 0)
@@ -100,8 +116,12 @@ function computeInspectionTotal(row) {
       row.estimasi ??
       row.estimasi_biaya ??
       row.biaya ??
-      row.data_inspeksi?.total ??
-      row.data_inspeksi?.total_biaya ??
+      detail.total ??
+      detail.total_biaya ??
+      detail.totalBiaya ??
+      detail.grand_total ??
+      detail.grandTotal ??
+      detail.nominal ??
       0
   )
 }
@@ -111,6 +131,7 @@ const getTargetProfileIds = () => {
     const profile = JSON.parse(localStorage.getItem('active_profile')) || {}
     const email = (profile.email || '').toLowerCase()
 
+    // Otorisasi khusus Kabeng Serang: gabungkan ID profil dirinya sendiri serta team ID Serang
     if (email === 'kabeng@serang.com') {
       const teamIds = JSON.parse(localStorage.getItem('serang_team_ids') || '[]')
       if (Array.isArray(teamIds) && teamIds.length) {
@@ -131,6 +152,7 @@ const getTargetProfileIds = () => {
   }
 }
 
+// Normalisasi data dari kolom JSONB data_inspeksi agar kompatibel dengan tampilan tabel
 function normalizeInspectionRow(row) {
   const detailObj = parseJsonSafe(row.data_inspeksi, {})
   const detail = detailObj && typeof detailObj === 'object' ? detailObj : {}
@@ -154,6 +176,7 @@ function normalizeInspectionRow(row) {
   return merged
 }
 
+// Fungsi mengambil data dari database Supabase dengan Pagination & Filter Tanggal
 async function loadData() {
   const targetIds = getTargetProfileIds()
   if (!targetIds.length) return
@@ -189,6 +212,7 @@ async function loadData() {
   }
 }
 
+// Fungsi Export Excel yang mengambil SELURUH data gabungan sesuai filter
 async function handleExportExcel() {
   const targetIds = getTargetProfileIds()
   if (!targetIds.length) return
