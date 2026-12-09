@@ -1,17 +1,61 @@
 import { supabase } from '../supabase'
 import { getAllowedProfileIds } from '../utils'
 
+function parseJsonObjectSafe(raw) {
+  if (!raw) return {}
+  if (typeof raw === 'object') return raw
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw)
+      return parsed && typeof parsed === 'object' ? parsed : {}
+    } catch {
+      return {}
+    }
+  }
+  return {}
+}
+
+function resolveTargetProfileIds(profileId, includeSerangTeam = false) {
+  let rawIds = []
+  try {
+    const allowedIds = getAllowedProfileIds()
+    if (Array.isArray(allowedIds) && allowedIds.length) {
+      rawIds = allowedIds
+    } else if (profileId) {
+      rawIds = [profileId]
+    }
+  } catch {
+    if (profileId) rawIds = [profileId]
+  }
+
+  if (includeSerangTeam) {
+    try {
+      const serangTeamIds = JSON.parse(localStorage.getItem('serang_team_ids') || '[]')
+      if (Array.isArray(serangTeamIds) && serangTeamIds.length) {
+        rawIds = [...rawIds, ...serangTeamIds]
+      }
+    } catch {
+      // Abaikan jika serang_team_ids tidak valid
+    }
+  }
+
+  return Array.from(
+    new Set(
+      rawIds
+        .map((id) => (id === null || id === undefined ? '' : String(id).replace(/^"+|"+$/g, '').trim()))
+        .filter(Boolean)
+    )
+  )
+}
+
 /**
  * Mengambil daftar Service Advisor berdasarkan id_profile (atau gabungan tim Serang untuk Mekanik/Kabeng)
  */
 export async function fetchAdvisorsByProfile(profileId) {
   try {
-    const allowedIds = getAllowedProfileIds()
-    let targetIds = allowedIds.length ? allowedIds : [profileId]
-
-    const serangTeamIds = JSON.parse(localStorage.getItem('serang_team_ids') || '[]')
-    if (serangTeamIds.length) {
-      targetIds = serangTeamIds
+    const targetIds = resolveTargetProfileIds(profileId, true)
+    if (!targetIds.length) {
+      return { data: [], error: null }
     }
 
     const { data, error } = await supabase
@@ -22,7 +66,6 @@ export async function fetchAdvisorsByProfile(profileId) {
 
     if (error) throw error
 
-    // Hapus duplikat nama advisor agar dropdown rapi
     const uniqueAdvisors = []
     const seen = new Set()
     for (const item of (data || [])) {
@@ -45,8 +88,10 @@ export async function fetchAdvisorsByProfile(profileId) {
  */
 export async function fetchInspectionsByProfile(profileId) {
   try {
-    const allowedIds = getAllowedProfileIds()
-    const targetIds = allowedIds.length ? allowedIds : [profileId]
+    const targetIds = resolveTargetProfileIds(profileId, false)
+    if (!targetIds.length) {
+      return { data: [], error: null }
+    }
 
     const { data, error } = await supabase
       .from('inspeksi')
@@ -56,14 +101,21 @@ export async function fetchInspectionsByProfile(profileId) {
 
     if (error) throw error
 
-    // Mapping struktur kolom JSONB data_inspeksi ke format tampilan UI
-    const formatted = (data || []).map(row => {
-      const detail = typeof row.data_inspeksi === 'string'
-        ? JSON.parse(row.data_inspeksi)
-        : (row.data_inspeksi || {})
+    const formatted = (data || []).map((row) => {
+      const detail = parseJsonObjectSafe(row.data_inspeksi)
+      const normalizedItems = Array.isArray(detail.items) ? detail.items : []
+      const computedTotal =
+        typeof detail.total === 'number'
+          ? detail.total
+          : normalizedItems.reduce(
+              (sum, it) => sum + ((Number(it?.qty) || 1) * (Number(it?.harga) || 0)),
+              0
+            )
 
       return {
         ...detail,
+        items: normalizedItems,
+        total: computedTotal,
         id: row.id,
         id_profile: row.id_profile,
         tanggal: row.tanggal || detail.tanggal,
@@ -84,8 +136,9 @@ export async function fetchInspectionsByProfile(profileId) {
  */
 export async function uploadInspectionPhoto(file, profileId) {
   try {
-    const fileExt = file.name.split('.').pop()
-    const fileName = `${profileId}/${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${fileExt}`
+    const cleanProfileId = String(profileId || 'general').replace(/[^a-zA-Z0-9_-]/g, '')
+    const fileExt = file.name.split('.').pop() || 'jpg'
+    const fileName = `${cleanProfileId}/${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${fileExt}`
 
     const { error: uploadError } = await supabase.storage
       .from('inspection-photos')
@@ -109,9 +162,14 @@ export async function uploadInspectionPhoto(file, profileId) {
  */
 export async function saveInspectionRecord(record, profileId, isEdit = false) {
   try {
-    const validItems = (record.items || []).filter(i => i.jasa && i.jasa.trim() !== '').slice(0, 30)
+    const validItems = (record.items || []).filter((i) => i.jasa && i.jasa.trim() !== '').slice(0, 30)
     if (!validItems.length) {
       return { success: false, error: 'Minimal harus ada satu baris jasa atau sparepart yang diisi.' }
+    }
+
+    const cleanProfileId = profileId ? String(profileId).replace(/^"+|"+$/g, '').trim() : ''
+    if (!cleanProfileId) {
+      return { success: false, error: 'ID profil cabang tidak valid.' }
     }
 
     const serializedPhotos =
@@ -119,26 +177,35 @@ export async function saveInspectionRecord(record, profileId, isEdit = false) {
         ? JSON.stringify(record.photos)
         : (record.foto_url || null)
 
+    const normalizedItems = validItems.map((item) => ({
+      jasa: item.jasa.trim(),
+      qty: Number(item.qty) || 1,
+      harga: Number(item.harga) || 0
+    }))
+
+    const computedTotal = normalizedItems.reduce(
+      (sum, item) => sum + item.qty * item.harga,
+      0
+    )
+
     const payloadJson = {
-      nama: record.nama.trim(),
-      advisor: record.advisor,
+      nama: (record.nama || '').trim(),
+      advisor: record.advisor || '',
       telp: record.telp || '',
       namaMekanik: record.namaMekanik || '',
-      polisi: (record.polisi || '').toUpperCase(),
+      polisi: (record.polisi || '').toUpperCase().trim(),
       rencana: record.rencana || '',
-      items: validItems.map(item => ({
-        jasa: item.jasa.trim(),
-        qty: Number(item.qty) || 1,
-        harga: Number(item.harga) || 0
-      })),
-      total: validItems.reduce((sum, item) => sum + ((Number(item.qty) || 1) * (Number(item.harga) || 0)), 0)
+      items: normalizedItems,
+      total: computedTotal
     }
 
     if (isEdit) {
-      const allowedIds = getAllowedProfileIds()
-      const targetIds = allowedIds.length ? allowedIds : [profileId]
+      if (!record.id) {
+        return { success: false, error: 'ID laporan inspeksi tidak ditemukan untuk diperbarui.' }
+      }
 
-      const { error: headerErr } = await supabase
+      const targetIds = resolveTargetProfileIds(cleanProfileId, false)
+      let updateQuery = supabase
         .from('inspeksi')
         .update({
           tanggal: record.tanggal,
@@ -146,8 +213,12 @@ export async function saveInspectionRecord(record, profileId, isEdit = false) {
           foto_url: serializedPhotos
         })
         .eq('id', record.id)
-        .in('id_profile', targetIds)
 
+      if (targetIds.length) {
+        updateQuery = updateQuery.in('id_profile', targetIds)
+      }
+
+      const { error: headerErr } = await updateQuery
       if (headerErr) throw headerErr
 
       return { success: true, message: `Laporan inspeksi nomor ${record.id} berhasil diperbarui.` }
@@ -155,7 +226,7 @@ export async function saveInspectionRecord(record, profileId, isEdit = false) {
       const { data: inserted, error: headerErr } = await supabase
         .from('inspeksi')
         .insert([{
-          id_profile: profileId,
+          id_profile: cleanProfileId,
           tanggal: record.tanggal,
           data_inspeksi: payloadJson,
           foto_url: serializedPhotos
@@ -184,15 +255,21 @@ export async function saveInspectionRecord(record, profileId, isEdit = false) {
  */
 export async function deleteInspectionRecord(id, profileId) {
   try {
-    const allowedIds = getAllowedProfileIds()
-    const targetIds = allowedIds.length ? allowedIds : [profileId]
+    if (!id) {
+      return { success: false, error: 'ID data inspeksi tidak ditemukan.' }
+    }
 
-    const { error: headerErr } = await supabase
+    const targetIds = resolveTargetProfileIds(profileId, false)
+    let deleteQuery = supabase
       .from('inspeksi')
       .delete()
       .eq('id', id)
-      .in('id_profile', targetIds)
 
+    if (targetIds.length) {
+      deleteQuery = deleteQuery.in('id_profile', targetIds)
+    }
+
+    const { error: headerErr } = await deleteQuery
     if (headerErr) throw headerErr
 
     return { success: true, message: 'Data inspeksi berhasil dihapus.' }
@@ -207,8 +284,15 @@ export async function deleteInspectionRecord(id, profileId) {
  */
 export async function fetchCumulativeStats(profileId, upToDate = null) {
   try {
-    const allowedIds = getAllowedProfileIds()
-    const targetIds = allowedIds.length ? allowedIds : [profileId]
+    const targetIds = resolveTargetProfileIds(profileId, false)
+    if (!targetIds.length) {
+      return {
+        totalReports: 0,
+        totalKedatangan: 0,
+        persentase: 0,
+        error: null
+      }
+    }
 
     let queryReports = supabase
       .from('inspeksi')
@@ -223,10 +307,8 @@ export async function fetchCumulativeStats(profileId, upToDate = null) {
     if (error) throw error
 
     const totalReports = (data || []).length
-    const totalKedatangan = (data || []).filter(row => {
-      const detail = typeof row.data_inspeksi === 'string'
-        ? JSON.parse(row.data_inspeksi)
-        : (row.data_inspeksi || {})
+    const totalKedatangan = (data || []).filter((row) => {
+      const detail = parseJsonObjectSafe(row.data_inspeksi)
       return Boolean(detail.sudahDatang || detail.statusKedatangan === 'Datang')
     }).length
 
