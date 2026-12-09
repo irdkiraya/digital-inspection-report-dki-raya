@@ -1,11 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import nodemailer from 'npm:nodemailer@6.9.13'
 
-const DEFAULT_RECIPIENTS = [
-  'panji.suhardiman@dso.astra.co.id',
-  'bejo.margono@dso.astra.co.id'
-]
-
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type'
@@ -17,14 +12,16 @@ const BRANCH_ACCOUNTS = {
     defaultUser: 'irserang@gmail.com',
     defaultPass: 'hfuycywjadqgubhd',
     userEnv: 'GMAIL_SERANG_USER',
-    passEnv: 'GMAIL_SERANG_PASS'
+    passEnv: 'GMAIL_SERANG_PASS',
+    recipients: ['bejo.margono@dso.astra.co.id']
   },
   citra: {
-    senderName: 'Ovi Citra',
+    senderName: 'OVI Citraraya',
     defaultUser: 'ircitraraya@gmail.com',
     defaultPass: 'ijpwlxhwpsdifvkb',
     userEnv: 'GMAIL_CITRA_USER',
-    passEnv: 'GMAIL_CITRA_PASS'
+    passEnv: 'GMAIL_CITRA_PASS',
+    recipients: ['panji.suhardiman@dso.astra.co.id']
   }
 }
 
@@ -52,7 +49,8 @@ function resolveBranchAccount(payload: Record<string, unknown>) {
   return {
     senderName: cfg.senderName,
     user,
-    pass
+    pass,
+    recipients: cfg.recipients
   }
 }
 
@@ -63,12 +61,11 @@ serve(async (req) => {
 
   try {
     const payload = await req.json()
+    const account = resolveBranchAccount(payload)
     const recipients =
       Array.isArray(payload.recipients) && payload.recipients.length > 0
         ? payload.recipients
-        : DEFAULT_RECIPIENTS
-
-    const account = resolveBranchAccount(payload)
+        : account.recipients
 
     if (!account.pass) {
       return new Response(

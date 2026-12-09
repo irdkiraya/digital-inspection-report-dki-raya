@@ -6,10 +6,27 @@ const PRIORITY_DURATION_MAP = {
   3: '6 bulan ke depan, maksimal 8 bulan'
 }
 
+export const OVI_BRANCH_CONFIG = {
+  citra: {
+    sender: 'OVI Citraraya <ircitraraya@gmail.com>',
+    recipients: ['panji.suhardiman@dso.astra.co.id']
+  },
+  serang: {
+    sender: 'OVI Serang <irserang@gmail.com>',
+    recipients: ['bejo.margono@dso.astra.co.id']
+  }
+}
+
 export const OVI_SENDER_BY_BRANCH = {
-  citra: 'Ovi Citra <ircitraraya@gmail.com>',
-  serang: 'OVI Serang <irserang@gmail.com>',
-  default: 'Ovi Citra <ircitraraya@gmail.com>'
+  citra: OVI_BRANCH_CONFIG.citra.sender,
+  serang: OVI_BRANCH_CONFIG.serang.sender,
+  default: OVI_BRANCH_CONFIG.citra.sender
+}
+
+export const KABENG_EMAIL_RECIPIENTS_BY_BRANCH = {
+  citra: OVI_BRANCH_CONFIG.citra.recipients,
+  serang: OVI_BRANCH_CONFIG.serang.recipients,
+  default: OVI_BRANCH_CONFIG.citra.recipients
 }
 
 export const KABENG_EMAIL_RECIPIENTS = [
@@ -43,7 +60,7 @@ export function getPriorityDurationText(prioritas) {
     : '1 bulan ke depan, maksimal 2 bulan'
 }
 
-export function resolveOviSenderByContext(record = {}, oviData = null) {
+export function resolveOviBranchKey(record = {}, oviData = null) {
   const profile = getActiveProfileSafe()
   const branchText = [
     record.id_profile,
@@ -63,16 +80,29 @@ export function resolveOviSenderByContext(record = {}, oviData = null) {
     .toLowerCase()
 
   if (branchText.includes('serang') || branchText.includes('irserang')) {
-    return OVI_SENDER_BY_BRANCH.serang
+    return 'serang'
   }
   if (
     branchText.includes('citra') ||
     branchText.includes('ircitra') ||
     branchText.includes('ircitraraya')
   ) {
-    return OVI_SENDER_BY_BRANCH.citra
+    return 'citra'
   }
-  return OVI_SENDER_BY_BRANCH.default
+  return 'citra'
+}
+
+export function resolveOviSenderByContext(record = {}, oviData = null) {
+  const branchKey = resolveOviBranchKey(record, oviData)
+  return OVI_SENDER_BY_BRANCH[branchKey] || OVI_SENDER_BY_BRANCH.default
+}
+
+export function resolveKabengRecipientsByContext(record = {}, oviData = null) {
+  const branchKey = resolveOviBranchKey(record, oviData)
+  return (
+    KABENG_EMAIL_RECIPIENTS_BY_BRANCH[branchKey] ||
+    KABENG_EMAIL_RECIPIENTS_BY_BRANCH.default
+  )
 }
 
 function readLocalOviAllProfiles() {
@@ -168,7 +198,7 @@ function formatRupiahSafe(val) {
 }
 
 /**
- * Menyusun payload email Kepala Bengkel.
+ * Menyusun payload email Kepala Bengkel sesuai cabang.
  * - Jika requireH7 = true, hanya dikirim saat sudah masuk periode H-7.
  * - Jika requireH7 = false, dikirim langsung saat SA menyimpan data OVI.
  */
@@ -178,7 +208,7 @@ export function buildKabengH7EmailPayload(
   todayStr = new Date().toISOString().slice(0, 10),
   {
     requireH7 = true,
-    recipients = KABENG_EMAIL_RECIPIENTS,
+    recipients = null,
     sender = ''
   } = {}
 ) {
@@ -205,7 +235,13 @@ export function buildKabengH7EmailPayload(
     return null
   }
 
+  const branchKey = resolveOviBranchKey(record, oviData)
   const resolvedSender = sender || resolveOviSenderByContext(record, oviData)
+  const resolvedRecipients =
+    Array.isArray(recipients) && recipients.length > 0
+      ? recipients
+      : resolveKabengRecipientsByContext(record, oviData)
+
   const jasaText =
     Array.isArray(oviData.jasa_list) && oviData.jasa_list.length
       ? oviData.jasa_list.join('\n')
@@ -244,11 +280,13 @@ export function buildKabengH7EmailPayload(
 
   return {
     id: oviData.id || null,
+    branch: branchKey,
+    cabang: branchKey,
     from: resolvedSender,
     id_profile: oviData.id_profile || record.id_profile || null,
     toRole: 'kabeng',
-    to: recipients,
-    recipients,
+    to: resolvedRecipients,
+    recipients: resolvedRecipients,
     polisi,
     namaCustomer,
     subject,

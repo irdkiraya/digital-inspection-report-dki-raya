@@ -19,6 +19,7 @@ const oviItems = ref([])
 const inspectionSources = ref([])
 const matchedIrInfo = ref('')
 const nominalInputText = ref('Rp 0')
+const isSaving = ref(false)
 
 const PRIORITY_CONFIG = {
   1: {
@@ -473,7 +474,9 @@ async function loadOviData() {
 }
 
 async function saveMapping() {
+  if (isSaving.value) return
   statusMsg.value = { text: '', type: '' }
+
   if (!form.no_polisi.trim() || !form.nama_customer.trim() || !form.jasa.trim()) {
     statusMsg.value = {
       text: 'No. Polisi, Nama Customer, dan Jasa wajib diisi.',
@@ -482,93 +485,101 @@ async function saveMapping() {
     return
   }
 
-  const profile = getActiveProfile()
-  const jasaListFinal =
-    Array.isArray(form.jasa_list) && form.jasa_list.length
-      ? form.jasa_list
-      : form.jasa
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean)
+  isSaving.value = true
+  try {
+    const profile = getActiveProfile()
+    const jasaListFinal =
+      Array.isArray(form.jasa_list) && form.jasa_list.length
+        ? form.jasa_list
+        : form.jasa
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
 
-  const basePayload = {
-    id:
-      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-        ? crypto.randomUUID()
-        : `ovi-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    id_profile: profile?.id || null,
-    inspection_id: form.inspection_id || null,
-    tanggal_inspeksi: form.tanggal_inspeksi,
-    no_polisi: form.no_polisi.trim().toUpperCase(),
-    nama_customer: form.nama_customer.trim(),
-    advisor: form.advisor.trim() || profile?.nama || 'Service Advisor',
-    jasa: form.jasa.trim(),
-    jasa_list: jasaListFinal,
-    nominal: Number(form.nominal || 0),
-    prioritas: Number(form.prioritas),
-    estimasi_bulan: Number(form.bulan_target),
-    tanggal_jatuh_tempo: computedDueDate.value,
-    tanggal_reminder_h7: computedH7Date.value
-  }
+    const basePayload = {
+      id:
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `ovi-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id_profile: profile?.id || null,
+      inspection_id: form.inspection_id || null,
+      tanggal_inspeksi: form.tanggal_inspeksi,
+      no_polisi: form.no_polisi.trim().toUpperCase(),
+      nama_customer: form.nama_customer.trim(),
+      advisor: form.advisor.trim() || profile?.nama || 'Service Advisor',
+      jasa: form.jasa.trim(),
+      jasa_list: jasaListFinal,
+      nominal: Number(form.nominal || 0),
+      prioritas: Number(form.prioritas),
+      estimasi_bulan: Number(form.bulan_target),
+      tanggal_jatuh_tempo: computedDueDate.value,
+      tanggal_reminder_h7: computedH7Date.value
+    }
 
-  const payload = {
-    ...basePayload,
-    email_kabeng_body: buildCompleteKabengEmail(basePayload)
-  }
+    const payload = {
+      ...basePayload,
+      email_kabeng_body: buildCompleteKabengEmail(basePayload)
+    }
 
-  if (profile?.id) {
-    try {
-      const { data, error } = await supabase
-        .from('ovi_remappings')
-        .insert([payload])
-        .select()
-        .single()
-      if (!error && data?.id) {
-        payload.id = data.id
+    if (profile?.id) {
+      try {
+        const { data, error } = await supabase
+          .from('ovi_remappings')
+          .insert([payload])
+          .select()
+          .single()
+        if (!error && data?.id) {
+          payload.id = data.id
+        }
+      } catch (err) {
+        console.warn('Simpan ke Supabase gagal, tetap tersimpan lokal:', err)
       }
-    } catch (err) {
-      console.warn('Simpan ke Supabase gagal, tetap tersimpan lokal:', err)
     }
-  }
 
-  const updated = [payload, ...oviItems.value]
-  oviItems.value = updated
-  persistLocalOvi(updated)
+    const updated = [payload, ...oviItems.value]
+    oviItems.value = updated
+    persistLocalOvi(updated)
 
-  const emailResult = await sendKabengH7EmailIfEligible(
-    {
-      id: payload.inspection_id,
-      polisi: payload.no_polisi,
-      nama: payload.nama_customer,
-      tanggal: payload.tanggal_inspeksi,
-      total: payload.nominal,
-      id_profile: payload.id_profile,
-      cabang: profile?.cabang || profile?.branch || '',
-      branch: profile?.branch || profile?.cabang || ''
-    },
-    payload,
-    { requireH7: false }
-  )
+    const emailResult = await sendKabengH7EmailIfEligible(
+      {
+        id: payload.inspection_id,
+        polisi: payload.no_polisi,
+        nama: payload.nama_customer,
+        tanggal: payload.tanggal_inspeksi,
+        total: payload.nominal,
+        id_profile: payload.id_profile,
+        cabang: profile?.cabang || profile?.branch || '',
+        branch: profile?.branch || profile?.cabang || ''
+      },
+      payload,
+      { requireH7: false }
+    )
 
-  form.no_polisi = ''
-  form.nama_customer = ''
-  form.jasa = ''
-  form.jasa_list = []
-  form.nominal = 0
-  nominalInputText.value = 'Rp 0'
-  form.inspection_id = ''
-  matchedIrInfo.value = ''
+    form.no_polisi = ''
+    form.nama_customer = ''
+    form.jasa = ''
+    form.jasa_list = []
+    form.nominal = 0
+    nominalInputText.value = 'Rp 0'
+    form.inspection_id = ''
+    matchedIrInfo.value = ''
 
-  if (emailResult.sent) {
-    statusMsg.value = {
-      text: `Data OVI ${payload.no_polisi} (${formatRupiah(payload.nominal)}) tersimpan & email ke Kepala Bengkel terkirim.`,
-      type: 'success'
+    if (emailResult.sent) {
+      const targetText = Array.isArray(emailResult.payload?.to)
+        ? emailResult.payload.to.join(', ')
+        : 'Kepala Bengkel'
+      statusMsg.value = {
+        text: `Data OVI ${payload.no_polisi} (${formatRupiah(payload.nominal)}) tersimpan & email terkirim ke ${targetText}.`,
+        type: 'success'
+      }
+    } else {
+      statusMsg.value = {
+        text: `Data OVI ${payload.no_polisi} tersimpan, namun email belum terkirim: ${emailResult.reason || 'cek konfigurasi email'}.`,
+        type: 'error'
+      }
     }
-  } else {
-    statusMsg.value = {
-      text: `Data OVI ${payload.no_polisi} tersimpan, namun email belum terkirim: ${emailResult.reason || 'cek konfigurasi email'}.`,
-      type: 'error'
-    }
+  } finally {
+    isSaving.value = false
   }
 }
 
@@ -726,10 +737,11 @@ onMounted(async () => {
           <span class="text-[10px] font-bold text-slate-600">Target: {{ computedDueDate }}</span>
           <button
             type="button"
+            :disabled="isSaving"
             @click="saveMapping"
-            class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-[11px] shadow-2xs cursor-pointer shrink-0"
+            class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white rounded-xl font-bold text-[11px] shadow-2xs cursor-pointer shrink-0"
           >
-            Simpan
+            {{ isSaving ? 'Menyimpan...' : 'Simpan' }}
           </button>
         </div>
       </div>
