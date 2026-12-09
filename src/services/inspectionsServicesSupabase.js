@@ -223,9 +223,15 @@ export async function saveInspectionRecord(record, profileId, isEdit = false) {
 
       return { success: true, message: `Laporan inspeksi nomor ${record.id} berhasil diperbarui.` }
     } else {
+      const generatedId =
+        record.id && String(record.id).trim() !== ''
+          ? String(record.id).trim()
+          : `IR-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`
+
       const { data: inserted, error: headerErr } = await supabase
         .from('inspeksi')
         .insert([{
+          id: generatedId,
           id_profile: cleanProfileId,
           tanggal: record.tanggal,
           data_inspeksi: payloadJson,
@@ -238,7 +244,7 @@ export async function saveInspectionRecord(record, profileId, isEdit = false) {
 
       return {
         success: true,
-        message: `Laporan inspeksi baru (${inserted?.id || ''}) berhasil disimpan ke database.`
+        message: `Laporan inspeksi baru (${inserted?.id || generatedId}) berhasil disimpan ke database.`
       }
     }
   } catch (err) {
