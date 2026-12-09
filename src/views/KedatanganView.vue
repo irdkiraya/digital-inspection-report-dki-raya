@@ -171,7 +171,6 @@ const summary = computed(() => {
   const unitMasuk = baseArrivedCount.value + hadirRecorded
   const unitMasukPersen = Math.min(100, Math.round((unitMasuk / totalLaporan) * 100))
 
-  // 2. Total Rupiah dari kedatangan (16 unit + data input hadir) vs jumlah kedatangan
   const nominalFromRows = arrivals.value
     .filter((r) => r.status === 'Hadir')
     .reduce((acc, r) => acc + Number(r.nominal || 0), 0)
@@ -179,7 +178,6 @@ const summary = computed(() => {
   const rataRataRupiahPerUnit = unitMasuk > 0 ? Math.round(totalRupiah / unitMasuk) : 0
   const rupiahPersen = unitMasukPersen
 
-  // 3. OVI (1 hari aktif): tidak digabung dengan no 1 & 2; basis adalah 58 unit belum datang VS OVI
   const belumDatangBase = Math.max(totalLaporan - unitMasuk, 58)
   const oviCount = oviReferenceList.value.length
   const oviPersen = Math.min(100, Math.round((oviCount / belumDatangBase) * 100))
@@ -420,9 +418,8 @@ onMounted(loadInitialData)
     <div class="bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/80 px-3 py-2 shadow-2xs space-y-1.5 shrink-0">
       <div class="flex items-center justify-between">
         <span class="text-[9px] font-extrabold uppercase tracking-wider text-slate-500">
-          Grafik Pencapaian Horizontal
+          GRAFIK PENCAPAIAN
         </span>
-        <span class="text-[9px] font-bold text-indigo-600">Modern UI</span>
       </div>
 
       <div class="space-y-1.5">
@@ -490,6 +487,12 @@ onMounted(loadInitialData)
             {{ summary.unitMasuk }} unit kedatangan tercatat. Klik <strong>+ Tambah</strong> untuk mencatat unit hadir baru.
           </p>
         </div>
+      </div>
+
+      <div class="pt-1 border-t border-slate-100 text-center shrink-0">
+        <p class="text-[8px] font-medium text-slate-600">
+          @2026 Fathin Fikry dev. All rights reserved
+        </p>
       </div>
     </div>
 
