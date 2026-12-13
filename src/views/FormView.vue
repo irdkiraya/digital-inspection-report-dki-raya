@@ -85,15 +85,15 @@ const getDefaultAdvisor = () => {
   return activeProfile.value.nama || ''
 }
 
-const blank = () => ({ 
-  tanggal: new Date().toISOString().slice(0, 10), 
-  nama: '', 
-  advisor: getDefaultAdvisor(), 
-  namaMekanik: '', 
-  telp: '', 
-  polisi: '', 
-  rencana: '', 
-  items: [row()] 
+const blank = () => ({
+  tanggal: new Date().toISOString().slice(0, 10),
+  nama: '',
+  advisor: getDefaultAdvisor(),
+  namaMekanik: '',
+  telp: '',
+  polisi: '',
+  rencana: '',
+  items: [row()]
 })
 
 const f = reactive(blank())
@@ -221,7 +221,7 @@ watch(() => props.initialData, (val) => {
     f.tanggal = val.tanggal
     f.nama = val.nama
     f.advisor = val.advisor || getDefaultAdvisor()
-    f.namaMekanik = val.namaMekanik || ''
+    f.namaMekanik = val.namaMekanik || val.nama_mekanik || ''
     f.telp = val.telp
     f.polisi = val.polisi
     f.rencana = val.rencana
@@ -241,7 +241,7 @@ watch(() => props.initialData, (val) => {
   }
 }, { immediate: true })
 
-const reset = () => { 
+const reset = () => {
   Object.assign(f, blank())
   photoList.value = []
   message.value = { text: '', type: '' }
@@ -263,9 +263,9 @@ async function save() {
     !f.polisi.trim() ||
     !f.rencana.trim()
   ) {
-    message.value = { 
-      text: 'Semua kolom bertanda bintang (*) wajib diisi.', 
-      type: 'error' 
+    message.value = {
+      text: 'Semua kolom bertanda bintang (*) wajib diisi.',
+      type: 'error'
     }
     return
   }
@@ -280,9 +280,9 @@ async function save() {
   )
 
   if (!f.items.length || hasEmptyItem) {
-    message.value = { 
-      text: 'Baris Jasa/Sparepart belum lengkap (Nama, Qty, Harga > 0).', 
-      type: 'error' 
+    message.value = {
+      text: 'Baris Jasa/Sparepart belum lengkap (Nama, Qty, Harga > 0).',
+      type: 'error'
     }
     return
   }
@@ -320,6 +320,8 @@ async function save() {
 
   const recordPayload = {
     ...f,
+    nama_mekanik: f.namaMekanik.trim(),
+    total: grandTotal.value,
     photos: finalPhotoUrls,
     foto_url: finalPhotoUrls.length ? JSON.stringify(finalPhotoUrls) : null,
     items: normalizedItems
@@ -341,7 +343,7 @@ async function save() {
 </script>
 
 <template>
-  <div class="h-full w-full flex flex-col bg-slate-50/50 font-sans overflow-hidden select-none">
+  <div class="h-full w-full flex flex-col bg-slate-50/50 font-sans overflow-hidden">
     
     <div class="px-3.5 py-2.5 bg-white border-b border-slate-200/80 flex items-center justify-between shrink-0">
       <div>
@@ -451,7 +453,7 @@ async function save() {
           <div v-if="photoList.length" class="grid grid-cols-3 sm:grid-cols-6 gap-2 pt-1">
             <div v-for="(photo, idx) in photoList" :key="photo.id" class="relative bg-slate-50 p-1 rounded-xl border border-slate-200">
               <img :src="photo.url" :alt="`Foto ${idx + 1}`" class="w-full h-16 object-cover rounded-lg" />
-              <button type="button" @click="removePhotoAt(idx)" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] flex items-center justify-center shadow">
+              <button type="button" @click="removePhotoAt(idx)" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] flex items-center justify-center shadow cursor-pointer">
                 <i class="fa-solid fa-xmark"></i>
               </button>
             </div>

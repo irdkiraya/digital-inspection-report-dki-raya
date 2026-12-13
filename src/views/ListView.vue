@@ -229,7 +229,12 @@ function normalizeInspectionRow(row, fallbackMap = null) {
     ...detail,
     ...row,
     nama: row.nama || detail.nama || '-',
-    namaMekanik: row.namaMekanik || row.nama_mekanik || detail.namaMekanik || detail.nama_mekanik || '-',
+    namaMekanik:
+      row.namaMekanik ||
+      row.nama_mekanik ||
+      detail.namaMekanik ||
+      detail.nama_mekanik ||
+      '-',
     advisor: row.advisor || detail.advisor || '-',
     telp: row.telp || detail.telp || '-',
     polisi: row.polisi || row.no_polisi || detail.polisi || detail.no_polisi || '-',
@@ -338,7 +343,7 @@ onMounted(() => {
 
 const filtered = computed(() => {
   const s = q.value.toLowerCase().trim()
-  return rows.value.filter((r) => !s || [r.nama, r.polisi, r.advisor, r.telp, r.id].join(' ').toLowerCase().includes(s))
+  return rows.value.filter((r) => !s || [r.nama, r.polisi, r.advisor, r.namaMekanik, r.telp, r.id].join(' ').toLowerCase().includes(s))
 })
 
 const maxPage = computed(() => Math.ceil(totalRowsCount.value / pageSize) || 1)
@@ -373,6 +378,7 @@ function handleFilterChange() {
       </div>
       
       <button 
+        type="button"
         @click="handleExportExcel" 
         :disabled="exporting"
         class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white rounded-2xl font-bold text-xs transition-all shadow-sm shadow-emerald-600/20 flex items-center justify-center gap-2.5 disabled:opacity-50 cursor-pointer self-start md:self-auto"
@@ -389,7 +395,7 @@ function handleFilterChange() {
         <input 
           type="text" 
           v-model="q" 
-          placeholder="Cari nama customer, nopol, advisor..." 
+          placeholder="Cari nama customer, nopol, advisor, mekanik..." 
           class="w-full bg-slate-50 border border-slate-200 rounded-2xl pl-10 pr-4 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:bg-white transition"
         />
       </div>
@@ -464,6 +470,7 @@ function handleFilterChange() {
               <td class="py-4 px-6 text-center whitespace-nowrap" @click.stop>
                 <div class="flex items-center justify-center gap-2">
                   <button 
+                    type="button"
                     @click="$emit('edit', r)" 
                     class="w-9 h-9 rounded-xl bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200/80 flex items-center justify-center transition shadow-2xs cursor-pointer" 
                     title="Edit Data"
@@ -471,6 +478,7 @@ function handleFilterChange() {
                     <i class="fa-solid fa-pen-to-square text-xs"></i>
                   </button>
                   <button 
+                    type="button"
                     @click="$emit('remove', r)" 
                     class="w-9 h-9 rounded-xl bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200/80 flex items-center justify-center transition shadow-2xs cursor-pointer" 
                     title="Hapus Data"
@@ -525,10 +533,10 @@ function handleFilterChange() {
             <span class="font-extrabold text-blue-600 text-sm">{{ rp(r.computedTotal ?? computeInspectionTotal(r)) }}</span>
           </div>
           <div class="flex gap-2">
-            <button @click="$emit('edit', r)" class="w-9 h-9 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 flex items-center justify-center shadow-xs cursor-pointer">
+            <button type="button" @click="$emit('edit', r)" class="w-9 h-9 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 flex items-center justify-center shadow-xs cursor-pointer">
               <i class="fa-solid fa-pen-to-square text-xs"></i>
             </button>
-            <button @click="$emit('remove', r)" class="w-9 h-9 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center shadow-xs cursor-pointer">
+            <button type="button" @click="$emit('remove', r)" class="w-9 h-9 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center shadow-xs cursor-pointer">
               <i class="fa-solid fa-trash-can text-xs"></i>
             </button>
           </div>
@@ -539,6 +547,7 @@ function handleFilterChange() {
     <!-- PAGINATION CONTROLS -->
     <div class="flex items-center justify-between bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
       <button 
+        type="button"
         @click="prevPage" 
         :disabled="currentPage === 1" 
         class="px-4 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 disabled:opacity-40 transition shadow-2xs cursor-pointer"
@@ -549,6 +558,7 @@ function handleFilterChange() {
          Halaman {{ currentPage }} dari {{ maxPage }}
       </span>
       <button 
+        type="button"
         @click="nextPage" 
         :disabled="currentPage >= maxPage" 
         class="px-4 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 disabled:opacity-40 transition shadow-2xs cursor-pointer"
