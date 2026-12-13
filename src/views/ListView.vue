@@ -92,7 +92,9 @@ function computeDirectAmount(obj) {
         it.total ??
         it.jumlah_harga ??
         it.nominal ??
-        it.biaya
+        it.biaya ??
+        it.estimasi_biaya ??
+        it.grand_total
 
       if (explicitSubtotal !== undefined && explicitSubtotal !== null && explicitSubtotal !== '') {
         return acc + parseAmountSafe(explicitSubtotal)
@@ -120,6 +122,8 @@ function computeDirectAmount(obj) {
       obj.totalBiaya ??
       obj.grand_total ??
       obj.grandTotal ??
+      obj.sub_total ??
+      obj.subtotal ??
       obj.nominal ??
       obj.estimasi ??
       obj.estimasi_biaya ??
@@ -129,7 +133,12 @@ function computeDirectAmount(obj) {
       detail.totalBiaya ??
       detail.grand_total ??
       detail.grandTotal ??
+      detail.sub_total ??
+      detail.subtotal ??
       detail.nominal ??
+      detail.estimasi ??
+      detail.estimasi_biaya ??
+      detail.biaya ??
       0
   )
 }
@@ -189,7 +198,6 @@ const getTargetProfileIds = () => {
     const profile = JSON.parse(localStorage.getItem('active_profile')) || {}
     const email = (profile.email || '').toLowerCase()
 
-    // Otorisasi khusus Kabeng Serang: gabungkan ID profil dirinya sendiri serta team ID Serang
     if (email === 'kabeng@serang.com') {
       const teamIds = JSON.parse(localStorage.getItem('serang_team_ids') || '[]')
       if (Array.isArray(teamIds) && teamIds.length) {
@@ -210,7 +218,6 @@ const getTargetProfileIds = () => {
   }
 }
 
-// Normalisasi data dari kolom JSONB data_inspeksi agar kompatibel dengan tampilan tabel
 function normalizeInspectionRow(row, fallbackMap = null) {
   const detailObj = parseJsonSafe(row.data_inspeksi, {})
   const detail = detailObj && typeof detailObj === 'object' ? detailObj : {}
@@ -234,7 +241,6 @@ function normalizeInspectionRow(row, fallbackMap = null) {
   return merged
 }
 
-// Fungsi mengambil data dari database Supabase dengan Pagination & Filter Tanggal
 async function loadData() {
   const targetIds = getTargetProfileIds()
   if (!targetIds.length) return
@@ -271,7 +277,6 @@ async function loadData() {
   }
 }
 
-// Fungsi Export Excel yang mengambil SELURUH data gabungan sesuai filter
 async function handleExportExcel() {
   const targetIds = getTargetProfileIds()
   if (!targetIds.length) return
