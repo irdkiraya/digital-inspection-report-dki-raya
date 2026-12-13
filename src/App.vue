@@ -49,6 +49,12 @@ function flash(m) {
   setTimeout(() => (toast.value = ''), 2200)
 }
 
+function openWalletService() {
+  editItem.value = null
+  page.value = 'ws'
+  flash('(WS) Wallet Service — Coming Soon')
+}
+
 function onSave(rec) {
   if (editItem.value) {
     const idx = rows.value.findIndex(r => r.id === editItem.value.id)
@@ -171,6 +177,27 @@ async function onDelete(r) {
                     </div>
                   </div>
                 </button>
+
+                <button
+                  type="button"
+                  class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all text-left border cursor-pointer"
+                  :class="page === 'ws' ? 'bg-gradient-to-r from-indigo-600 via-blue-600 to-violet-600 text-white border-transparent shadow-md shadow-indigo-500/20' : 'bg-gradient-to-r from-slate-50 via-indigo-50/40 to-violet-50/40 text-slate-700 border-indigo-200/80 hover:border-indigo-300'"
+                  @click="openWalletService">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <div class="p-1.5 rounded-lg shrink-0" :class="page === 'ws' ? 'bg-white/20' : 'bg-indigo-100/80 text-indigo-600'">
+                      <i class="fa-solid fa-wallet text-xs"></i>
+                    </div>
+                    <div class="flex flex-col text-left min-w-0">
+                      <span class="leading-tight truncate">(WS) Wallet Service</span>
+                      <span class="text-[9px] font-bold leading-tight mt-0.5" :class="page === 'ws' ? 'text-indigo-100' : 'text-indigo-600'">Coming Soon</span>
+                    </div>
+                  </div>
+                  <span
+                    class="px-1.5 py-0.5 rounded-full text-[8px] font-extrabold uppercase tracking-wider shrink-0"
+                    :class="page === 'ws' ? 'bg-white/20 text-white' : 'bg-indigo-600 text-white'">
+                    Soon
+                  </span>
+                </button>
               </nav>
             </div>
 
@@ -191,7 +218,7 @@ async function onDelete(r) {
               </div>
               <div class="mt-3 pt-2 border-t border-dashed border-slate-200 text-center">
                 <p class="text-[8px] text-slate-400 font-medium whitespace-nowrap overflow-hidden text-ellipsis">
-                  &copy; 2026 Fathin Fikry dev. All rights reserved.
+                  @2026 Fathin Fikry dev. All rights reserved
                 </p>
               </div>
             </div>
@@ -232,17 +259,39 @@ async function onDelete(r) {
               <FormView v-else-if="page === 'form'" :initialData="editItem" @save="onSave" />
               <KedatanganView v-else-if="page === 'attendance'" :totalReportsOverride="rows.length" @detail="sel = $event" />
               <OviView v-else-if="page === 'ovi'" :rows="rows" />
+              <div v-else-if="page === 'ws'" class="h-full flex flex-col items-center justify-center p-5 text-center">
+                <div class="max-w-md w-full bg-white rounded-3xl border border-indigo-200/80 p-6 shadow-sm space-y-3">
+                  <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-600 via-blue-600 to-violet-600 text-white flex items-center justify-center mx-auto shadow-md">
+                    <i class="fa-solid fa-wallet text-lg"></i>
+                  </div>
+                  <span class="inline-block px-3 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200">
+                    Coming Soon
+                  </span>
+                  <h2 class="text-base font-extrabold text-slate-900">(WS) Wallet Service</h2>
+                  <p class="text-xs text-slate-500 leading-relaxed">
+                    Modul layanan Wallet Service sedang dalam tahap pengembangan untuk cabang {{ currentProfile.kota || 'Astra Daihatsu' }}.
+                  </p>
+                  <div class="pt-1">
+                    <button
+                      type="button"
+                      @click="page = ['sa', 'kabeng'].includes(currentProfile.role) ? 'list' : 'form'"
+                      class="px-4 py-2 rounded-xl bg-gradient-to-r from-sky-600 to-blue-600 text-white text-xs font-bold cursor-pointer">
+                      Kembali ke Menu Utama
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
           </main>
 
-          <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-lg border-t border-slate-200/90 px-3 py-1.5 flex items-center justify-around z-40 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]">
+          <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-lg border-t border-slate-200/90 px-2 py-1.5 flex items-center justify-around z-40 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]">
             <button 
               type="button"
               @click="page = 'form'; editItem = null" 
               class="flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl transition-all cursor-pointer"
               :class="page === 'form' ? 'text-blue-600 bg-blue-50/80 font-extrabold' : 'text-slate-400 hover:text-slate-600 font-semibold'">
               <i class="fa-solid fa-circle-plus text-sm"></i>
-              <span class="text-[10px] tracking-tight">Input Form</span>
+              <span class="text-[9px] tracking-tight truncate">Input Form</span>
             </button>
 
             <button 
@@ -251,7 +300,7 @@ async function onDelete(r) {
               class="flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl transition-all cursor-pointer"
               :class="page === 'attendance' ? 'text-blue-600 bg-blue-50/80 font-extrabold' : 'text-slate-400 hover:text-slate-600 font-semibold'">
               <i class="fa-solid fa-clipboard-user text-sm"></i>
-              <span class="text-[10px] tracking-tight">Kedatangan</span>
+              <span class="text-[9px] tracking-tight truncate">Kedatangan</span>
             </button>
 
             <button 
@@ -260,7 +309,17 @@ async function onDelete(r) {
               class="flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl transition-all cursor-pointer"
               :class="page === 'ovi' ? 'text-blue-600 bg-blue-50/80 font-extrabold' : 'text-slate-400 hover:text-slate-600 font-semibold'">
               <i class="fa-solid fa-calendar-check text-sm"></i>
-              <span class="text-[10px] tracking-tight">OVI</span>
+              <span class="text-[9px] tracking-tight truncate">OVI</span>
+            </button>
+
+            <button 
+              type="button"
+              @click="openWalletService" 
+              class="flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl transition-all cursor-pointer"
+              :class="page === 'ws' ? 'text-indigo-600 bg-indigo-50/80 font-extrabold' : 'text-indigo-500 hover:text-indigo-700 font-semibold'">
+              <i class="fa-solid fa-wallet text-sm"></i>
+              <span class="text-[9px] tracking-tight truncate">(WS) Wallet</span>
+              <span class="text-[7px] font-extrabold uppercase leading-none px-1 py-0.5 rounded bg-indigo-100 text-indigo-700">Coming Soon</span>
             </button>
           </nav>
 
