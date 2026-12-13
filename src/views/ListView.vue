@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { rp, fd, getAllowedProfileIds } from '../utils'
 import { supabase } from '../supabase'
+import { sampleData } from '../data'
 import * as XLSX from 'xlsx'
 
 const emit = defineEmits(['detail', 'remove', 'edit'])
@@ -15,6 +16,13 @@ const currentPage = ref(1)
 const pageSize = 10
 const totalRowsCount = ref(0)
 const exporting = ref(false)
+
+function normalizePlate(val) {
+  return String(val || '')
+    .replace(/\s+/g, '')
+    .toUpperCase()
+    .trim()
+}
 
 function parseJsonSafe(val, fallback) {
   if (val === null || val === undefined) return fallback
@@ -57,16 +65,16 @@ function normalizeItemsList(rawItems) {
   return []
 }
 
-function computeInspectionTotal(row) {
-  if (!row || typeof row !== 'object') return 0
+function computeDirectAmount(obj) {
+  if (!obj || typeof obj !== 'object') return 0
 
-  const detailObj = parseJsonSafe(row.data_inspeksi, {})
+  const detailObj = parseJsonSafe(obj.data_inspeksi, {})
   const detail = detailObj && typeof detailObj === 'object' ? detailObj : {}
 
   const items = normalizeItemsList(
-    row.items ??
-      row.rincian ??
-      row.detail_items ??
+    obj.items ??
+      obj.rincian ??
+      obj.detail_items ??
       detail.items ??
       detail.rincian ??
       detail.detail_items
@@ -107,15 +115,15 @@ function computeInspectionTotal(row) {
   }
 
   return parseAmountSafe(
-    row.total ??
-      row.total_biaya ??
-      row.totalBiaya ??
-      row.grand_total ??
-      row.grandTotal ??
-      row.nominal ??
-      row.estimasi ??
-      row.estimasi_biaya ??
-      row.biaya ??
+    obj.total ??
+      obj.total_biaya ??
+      obj.totalBiaya ??
+      obj.grand_total ??
+      obj.grandTotal ??
+      obj.nominal ??
+      obj.estimasi ??
+      obj.estimasi_biaya ??
+      obj.biaya ??
       detail.total ??
       detail.total_biaya ??
       detail.totalBiaya ??
@@ -124,6 +132,56 @@ function computeInspectionTotal(row) {
       detail.nominal ??
       0
   )
+}
+
+function buildPreviousNominalMap() {
+  const map = new Map()
+
+  const registerRecord = (rec) => {
+    if (!rec || typeof rec !== 'object') return
+    const plate = normalizePlate(rec.polisi ?? rec.no_polisi ?? rec.nopol)
+    if (!plate) return
+    const amount = computeDirectAmount(rec)
+    if (amount > 0 && !map.has(plate)) {
+      map.set(plate, amount)
+    }
+  }
+
+  if (Array.isArray(sampleData)) {
+    sampleData.forEach(registerRecord)
+  }
+
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i) || ''
+      if (
+        key.startsWith('ovi_remappings_') ||
+        key.startsWith('ovi_arrivals_') ||
+        key.startsWith('inspections_')
+      ) {
+        const list = parseJsonSafe(localStorage.getItem(key), [])
+        if (Array.isArray(list)) {
+          list.forEach(registerRecord)
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Gagal membaca referensi nominal sebelumnya:', err)
+  }
+
+  return map
+}
+
+function computeInspectionTotal(row, fallbackMap = null) {
+  const direct = computeDirectAmount(row)
+  if (direct > 0) return direct
+
+  const plate = normalizePlate(row?.polisi ?? row?.no_polisi)
+  if (plate && fallbackMap && fallbackMap.has(plate)) {
+    return fallbackMap.get(plate)
+  }
+
+  return 0
 }
 
 const getTargetProfileIds = () => {
@@ -153,7 +211,7 @@ const getTargetProfileIds = () => {
 }
 
 // Normalisasi data dari kolom JSONB data_inspeksi agar kompatibel dengan tampilan tabel
-function normalizeInspectionRow(row) {
+function normalizeInspectionRow(row, fallbackMap = null) {
   const detailObj = parseJsonSafe(row.data_inspeksi, {})
   const detail = detailObj && typeof detailObj === 'object' ? detailObj : {}
   const normalizedItems = normalizeItemsList(
@@ -172,7 +230,7 @@ function normalizeInspectionRow(row) {
     items: normalizedItems
   }
 
-  merged.computedTotal = computeInspectionTotal(merged)
+  merged.computedTotal = computeInspectionTotal(merged, fallbackMap)
   return merged
 }
 
@@ -203,7 +261,8 @@ async function loadData() {
     const { data, count, error } = await query
 
     if (error) throw error
-    rows.value = (data || []).map(normalizeInspectionRow)
+    const fallbackMap = buildPreviousNominalMap()
+    rows.value = (data || []).map((r) => normalizeInspectionRow(r, fallbackMap))
     totalRowsCount.value = count || 0
   } catch (err) {
     console.error('Gagal mengambil data inspeksi:', err.message)
@@ -240,16 +299,19 @@ async function handleExportExcel() {
       return
     }
 
-    const formattedData = data.map(normalizeInspectionRow).map((item, index) => ({
-      No: index + 1,
-      Tanggal: fd(item.tanggal),
-      Customer: item.nama,
-      Telepon: item.telp || '-',
-      'No. Polisi': item.polisi,
-      Advisor: item.advisor || '-',
-      Mekanik: item.namaMekanik || '-',
-      'Total Biaya': computeInspectionTotal(item)
-    }))
+    const fallbackMap = buildPreviousNominalMap()
+    const formattedData = data
+      .map((r) => normalizeInspectionRow(r, fallbackMap))
+      .map((item, index) => ({
+        No: index + 1,
+        Tanggal: fd(item.tanggal),
+        Customer: item.nama,
+        Telepon: item.telp || '-',
+        'No. Polisi': item.polisi,
+        Advisor: item.advisor || '-',
+        Mekanik: item.namaMekanik || '-',
+        'Total Biaya': computeInspectionTotal(item, fallbackMap)
+      }))
 
     const worksheet = XLSX.utils.json_to_sheet(formattedData)
     const workbook = XLSX.utils.book_new()
@@ -393,7 +455,7 @@ function handleFilterChange() {
                 </span>
               </td>
               <td class="py-4 px-6 text-slate-700 font-semibold">{{ r.advisor || '-' }}</td>
-              <td class="py-4 px-6 text-right font-extrabold text-blue-600">{{ rp(computeInspectionTotal(r)) }}</td>
+              <td class="py-4 px-6 text-right font-extrabold text-blue-600">{{ rp(r.computedTotal ?? computeInspectionTotal(r)) }}</td>
               <td class="py-4 px-6 text-center whitespace-nowrap" @click.stop>
                 <div class="flex items-center justify-center gap-2">
                   <button 
@@ -455,7 +517,7 @@ function handleFilterChange() {
         <div class="flex items-center justify-between pt-2.5 border-t border-slate-100" @click.stop>
           <div>
             <span class="text-[9px] text-slate-400 block font-bold uppercase tracking-wider">Total Biaya</span>
-            <span class="font-extrabold text-blue-600 text-sm">{{ rp(computeInspectionTotal(r)) }}</span>
+            <span class="font-extrabold text-blue-600 text-sm">{{ rp(r.computedTotal ?? computeInspectionTotal(r)) }}</span>
           </div>
           <div class="flex gap-2">
             <button @click="$emit('edit', r)" class="w-9 h-9 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 flex items-center justify-center shadow-xs cursor-pointer">
