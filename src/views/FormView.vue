@@ -1,4 +1,3 @@
-@'
 <script setup>
 import { reactive, ref, computed, watch } from 'vue'
 import { rp } from '../utils'
@@ -8,6 +7,7 @@ const props = defineProps({ initialData: Object })
 const emit = defineEmits(['save'])
 
 const MAX_ITEMS = 30
+const MAX_RENCANA = 5
 let k = 0
 const row = (jasa = '', qty = 1, harga = 0) => ({ k: ++k, jasa, qty, harga })
 
@@ -26,13 +26,6 @@ const sunterAdvisors = [
   { nama: 'Novrizal', hp: '0815-8771-482' },
   { nama: 'Supriyadi', hp: '0813-8464-1366' },
   { nama: 'Warim', hp: '0812-9620-0054' }
-]
-
-const oviPlans = [
-  'OVI - Servis Berkala Berikutnya',
-  'OVI - Penggantian Sparepart / Oli / Ban',
-  'OVI - Konfirmasi Estimasi & Booking Servis',
-  'OVI - Pengecekan Ulang Kondisi Kendaraan'
 ]
 
 const activeProfile = ref(null)
@@ -148,6 +141,7 @@ const blank = () => ({
 })
 
 const f = reactive(blank())
+const rencanaList = ref([''])
 const message = ref({ text: '', type: '' })
 const loading = ref(false)
 const photoList = ref([])
@@ -169,6 +163,38 @@ const selectedAdvisorHp = computed(() => {
   )
   return matchSunter ? matchSunter.hp : ''
 })
+
+function splitRencanaToArray(rawRencana) {
+  if (!rawRencana) return ['']
+  const parts = String(rawRencana)
+    .split(/\s*\|\s*|\s*;\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .slice(0, MAX_RENCANA)
+  return parts.length ? parts : ['']
+}
+
+function syncRencanaField() {
+  const cleaned = rencanaList.value
+    .slice(0, MAX_RENCANA)
+    .map((r) => String(r || '').trim())
+    .filter(Boolean)
+  f.rencana = cleaned.join(' | ')
+}
+
+function addRencanaRow() {
+  if (rencanaList.value.length >= MAX_RENCANA) {
+    message.value = { text: `Maksimal rencana kegiatan adalah ${MAX_RENCANA}.`, type: 'error' }
+    return
+  }
+  rencanaList.value.push('')
+}
+
+function removeRencanaRow(index) {
+  if (rencanaList.value.length <= 1) return
+  rencanaList.value.splice(index, 1)
+  syncRencanaField()
+}
 
 const parseSavedPhotos = (fotoUrlField) => {
   if (!fotoUrlField) return []
@@ -283,6 +309,7 @@ watch(() => props.initialData, (val) => {
     f.telp = val.telp || ''
     f.polisi = val.polisi || ''
     f.rencana = val.rencana || ''
+    rencanaList.value = splitRencanaToArray(val.rencana)
     f.items = val.items && val.items.length
       ? val.items.slice(0, MAX_ITEMS).map(i => row(i.jasa, i.qty, i.harga))
       : [row()]
@@ -295,18 +322,21 @@ watch(() => props.initialData, (val) => {
     }))
   } else {
     Object.assign(f, blank())
+    rencanaList.value = ['']
     photoList.value = []
   }
 }, { immediate: true })
 
 const reset = () => {
   Object.assign(f, blank())
+  rencanaList.value = ['']
   photoList.value = []
   message.value = { text: '', type: '' }
 }
 
 async function save() {
   message.value = { text: '', type: '' }
+  syncRencanaField()
 
   if (isSaSerang.value && !f.advisor.trim()) {
     f.advisor = getAutoAdvisorSerang(activeProfile.value)
@@ -322,6 +352,7 @@ async function save() {
   }
 
   const telpValid = hidePhoneField.value ? true : Boolean(f.telp.trim())
+  const hasEmptyRencana = rencanaList.value.some((r) => !String(r || '').trim())
 
   if (
     !f.tanggal ||
@@ -330,7 +361,8 @@ async function save() {
     !f.namaMekanik.trim() ||
     !telpValid ||
     !f.polisi.trim() ||
-    !f.rencana.trim()
+    !f.rencana.trim() ||
+    hasEmptyRencana
   ) {
     message.value = {
       text: 'Semua kolom bertanda bintang (*) wajib diisi.',
@@ -393,9 +425,15 @@ async function save() {
     harga: parseDecimal(i.harga)
   }))
 
+  const cleanedRencanaList = rencanaList.value
+    .slice(0, MAX_RENCANA)
+    .map((r) => String(r || '').trim())
+    .filter(Boolean)
+
   const recordPayload = {
     ...f,
     nama_mekanik: f.namaMekanik.trim(),
+    rencana_list: cleanedRencanaList,
     advisor_hp: selectedAdvisorHp.value || null,
     branch_info: isCabangSunter.value ? SUNTER_BRANCH_INFO : null,
     total: grandTotal.value,
@@ -512,20 +550,47 @@ async function save() {
             <input v-model="f.polisi" required placeholder="B 1234 XYZ" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 uppercase placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition" />
           </div>
 
-          <div class="space-y-1 sm:col-span-2 lg:col-span-3">
-            <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">
-              Rencana Kegiatan (OVI) <span class="text-rose-600">*</span>
-            </label>
-            <input
-              v-model="f.rencana"
-              list="ovi-kegiatan-list"
-              required
-              placeholder="Ketik rencana kegiatan / penggantian (Mis. Servis Berkala / 20 Nov 2026 / 5.000 km)"
-              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition"
-            />
-            <datalist id="ovi-kegiatan-list">
-              <option v-for="(plan, idx) in oviPlans" :key="idx" :value="plan"></option>
-            </datalist>
+          <div class="space-y-1.5 sm:col-span-2 lg:col-span-3">
+            <div class="flex items-center justify-between">
+              <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">
+                Rencana Kegiatan (OVI) <span class="text-rose-600">*</span>
+              </label>
+              <span class="text-[10px] font-bold text-slate-500">{{ rencanaList.length }} / {{ MAX_RENCANA }} rencana</span>
+            </div>
+
+            <div class="space-y-2">
+              <div v-for="(rk, rIdx) in rencanaList" :key="rIdx" class="flex items-center gap-2">
+                <span class="w-5 h-5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold flex items-center justify-center shrink-0">
+                  {{ rIdx + 1 }}
+                </span>
+                <input
+                  v-model="rencanaList[rIdx]"
+                  @input="syncRencanaField"
+                  autocomplete="off"
+                  required
+                  :placeholder="`Rencana kegiatan ke-${rIdx + 1} (Mis. Servis Berkala / 20 Nov 2026 / 5.000 km)`"
+                  class="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition"
+                />
+                <button
+                  v-if="rencanaList.length > 1"
+                  type="button"
+                  @click="removeRencanaRow(rIdx)"
+                  class="w-7 h-7 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 flex items-center justify-center transition shrink-0 cursor-pointer"
+                >
+                  <i class="fa-solid fa-xmark text-[10px]"></i>
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              @click="addRencanaRow"
+              :disabled="rencanaList.length >= MAX_RENCANA"
+              class="w-full py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl font-bold text-[11px] transition flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
+            >
+              <i class="fa-solid fa-plus text-[10px]"></i>
+              <span>Tambah Rencana Kegiatan (Maks. {{ MAX_RENCANA }})</span>
+            </button>
           </div>
         </div>
 
@@ -632,4 +697,3 @@ async function save() {
     </div>
   </div>
 </template>
-'@ | Set-Content -Path "src\views\FormView.vue" -Encoding UTF8
