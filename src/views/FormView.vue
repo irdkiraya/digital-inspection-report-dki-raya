@@ -81,6 +81,10 @@ function getTodayDateStr() {
   return `${year}-${month}-${day}`
 }
 
+function toUpperText(val) {
+  return typeof val === 'string' ? val.toUpperCase() : ''
+}
+
 function getProfileText(profile) {
   if (!profile) return ''
   return [
@@ -168,10 +172,10 @@ function getAutoAdvisorSerang(profile) {
   const text = getProfileText(profile)
 
   if (text.includes('firman')) {
-    return 'Firman Faturahman'
+    return toUpperText('Firman Faturahman')
   }
   if (text.includes('saira') || text.includes('ira mutiara') || /\bira\b/.test(text)) {
-    return 'Ira Mutiara S.'
+    return toUpperText('Ira Mutiara S.')
   }
   return ''
 }
@@ -182,9 +186,6 @@ const isCabangSunter = computed(() => checkSunter(activeProfile.value))
 const isRoleSa = computed(() => checkRoleSa(activeProfile.value))
 const isRoleMekanik = computed(() => checkRoleMekanik(activeProfile.value))
 
-// Berlaku untuk semua cabang (Sunter, Serang, dll.):
-// - User SA: kolom No. HP ditampilkan & wajib diisi (mandatory)
-// - User Mekanik: kolom No. HP tidak ditampilkan
 const showPhoneField = computed(() => {
   if (isRoleSa.value) return true
   if (isRoleMekanik.value) return false
@@ -200,14 +201,14 @@ const getDefaultAdvisor = () => {
   if (!activeProfile.value) return ''
   if (checkSerang(activeProfile.value)) {
     const autoSerang = getAutoAdvisorSerang(activeProfile.value)
-    if (autoSerang) return autoSerang
+    if (autoSerang) return toUpperText(autoSerang)
   }
   if (checkRoleSa(activeProfile.value)) {
-    return activeProfile.value.nama || ''
+    return toUpperText(activeProfile.value.nama || '')
   }
   if (checkCitraRaya(activeProfile.value)) return ''
   if (checkSunter(activeProfile.value)) return ''
-  return activeProfile.value.nama || ''
+  return toUpperText(activeProfile.value.nama || '')
 }
 
 const blank = () => ({
@@ -228,19 +229,19 @@ const loading = ref(false)
 const photoList = ref([])
 
 const citraRayaAdvisors = [
-  { nama: 'Fatha Arighi' },
-  { nama: 'Achmad Firdaus' },
-  { nama: 'Mekanik DMS' }
+  { nama: 'FATHA ARIGHI' },
+  { nama: 'ACHMAD FIRDAUS' },
+  { nama: 'MEKANIK DMS' }
 ]
 
 const serangAdvisors = [
-  { nama: 'Firman Faturahman' },
-  { nama: 'Ira Mutiara S.' }
+  { nama: 'FIRMAN FATURAHMAN' },
+  { nama: 'IRA MUTIARA S.' }
 ]
 
 const selectedAdvisorHp = computed(() => {
   const matchSunter = sunterAdvisors.find(
-    (a) => a.nama.toLowerCase() === String(f.advisor || '').trim().toLowerCase()
+    (a) => toUpperText(a.nama) === toUpperText(String(f.advisor || '').trim())
   )
   return matchSunter ? matchSunter.hp : ''
 })
@@ -249,18 +250,30 @@ function splitRencanaToArray(rawRencana) {
   if (!rawRencana) return ['']
   const parts = String(rawRencana)
     .split(/\s*\|\s*|\s*;\s*/)
-    .map((s) => s.trim())
+    .map((s) => toUpperText(s.trim()))
     .filter(Boolean)
     .slice(0, MAX_RENCANA)
   return parts.length ? parts : ['']
 }
 
 function syncRencanaField() {
+  rencanaList.value = rencanaList.value.slice(0, MAX_RENCANA).map((r) => toUpperText(r))
   const cleaned = rencanaList.value
-    .slice(0, MAX_RENCANA)
-    .map((r) => String(r || '').trim())
+    .map((r) => toUpperText(String(r || '').trim()))
     .filter(Boolean)
   f.rencana = cleaned.join(' | ')
+}
+
+function applyUppercaseToForm() {
+  f.nama = toUpperText(f.nama)
+  f.advisor = toUpperText(f.advisor)
+  f.namaMekanik = toUpperText(f.namaMekanik)
+  f.telp = toUpperText(f.telp)
+  f.polisi = toUpperText(f.polisi)
+  f.items.forEach((it) => {
+    it.jasa = toUpperText(it.jasa)
+  })
+  syncRencanaField()
 }
 
 function addRencanaRow() {
@@ -384,15 +397,15 @@ watch(() => props.initialData, (val) => {
   if (val) {
     f.id = val.id
     f.tanggal = val.tanggal || getTodayDateStr()
-    f.nama = val.nama || ''
-    f.advisor = val.advisor || getDefaultAdvisor()
-    f.namaMekanik = val.namaMekanik || val.nama_mekanik || ''
-    f.telp = val.telp || ''
-    f.polisi = val.polisi || ''
-    f.rencana = val.rencana || ''
+    f.nama = toUpperText(val.nama || '')
+    f.advisor = toUpperText(val.advisor || getDefaultAdvisor())
+    f.namaMekanik = toUpperText(val.namaMekanik || val.nama_mekanik || '')
+    f.telp = toUpperText(val.telp || '')
+    f.polisi = toUpperText(val.polisi || '')
+    f.rencana = toUpperText(val.rencana || '')
     rencanaList.value = splitRencanaToArray(val.rencana)
     f.items = val.items && val.items.length
-      ? val.items.slice(0, MAX_ITEMS).map(i => row(i.jasa, i.qty, i.harga))
+      ? val.items.slice(0, MAX_ITEMS).map(i => row(toUpperText(i.jasa), i.qty, i.harga))
       : [row()]
 
     const existingUrls = parseSavedPhotos(val.foto_url)
@@ -417,7 +430,7 @@ const reset = () => {
 
 async function save() {
   message.value = { text: '', type: '' }
-  syncRencanaField()
+  applyUppercaseToForm()
 
   if (isSaSerang.value && !f.advisor.trim()) {
     f.advisor = getAutoAdvisorSerang(activeProfile.value)
@@ -504,18 +517,25 @@ async function save() {
 
   const normalizedItems = f.items.slice(0, MAX_ITEMS).map(i => ({
     ...i,
+    jasa: toUpperText(i.jasa.trim()),
     qty: parseDecimal(i.qty),
     harga: parseDecimal(i.harga)
   }))
 
   const cleanedRencanaList = rencanaList.value
     .slice(0, MAX_RENCANA)
-    .map((r) => String(r || '').trim())
+    .map((r) => toUpperText(String(r || '').trim()))
     .filter(Boolean)
 
   const recordPayload = {
     ...f,
-    nama_mekanik: f.namaMekanik.trim(),
+    nama: toUpperText(f.nama.trim()),
+    advisor: toUpperText(f.advisor.trim()),
+    namaMekanik: toUpperText(f.namaMekanik.trim()),
+    nama_mekanik: toUpperText(f.namaMekanik.trim()),
+    telp: toUpperText(f.telp.trim()),
+    polisi: toUpperText(f.polisi.trim()),
+    rencana: cleanedRencanaList.join(' | '),
     rencana_list: cleanedRencanaList,
     advisor_hp: selectedAdvisorHp.value || null,
     branch_info: isCabangSunter.value ? SUNTER_BRANCH_INFO : null,
@@ -584,37 +604,49 @@ async function save() {
 
           <div class="space-y-1">
             <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">Nama Customer <span class="text-rose-600">*</span></label>
-            <input v-model="f.nama" required placeholder="Nama customer" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition" />
+            <input
+              v-model="f.nama"
+              @input="f.nama = toUpperText(f.nama)"
+              required
+              placeholder="NAMA CUSTOMER"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 uppercase placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition"
+            />
           </div>
 
           <template v-if="!isSaSerang">
             <div v-if="isCabangCitraRaya" class="space-y-1">
               <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor <span class="text-rose-600">*</span></label>
-              <select v-model="f.advisor" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-600 transition">
-                <option value="" disabled>-- Pilih SA --</option>
+              <select v-model="f.advisor" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 uppercase focus:bg-white focus:outline-none focus:border-blue-600 transition">
+                <option value="" disabled>-- PILIH SA --</option>
                 <option v-for="(adv, idx) in citraRayaAdvisors" :key="idx" :value="adv.nama">{{ adv.nama }}</option>
               </select>
             </div>
 
             <div v-else-if="isCabangSerang" class="space-y-1">
               <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor <span class="text-rose-600">*</span></label>
-              <select v-model="f.advisor" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-600 transition">
-                <option value="" disabled>-- Pilih SA --</option>
+              <select v-model="f.advisor" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 uppercase focus:bg-white focus:outline-none focus:border-blue-600 transition">
+                <option value="" disabled>-- PILIH SA --</option>
                 <option v-for="(adv, idx) in serangAdvisors" :key="idx" :value="adv.nama">{{ adv.nama }}</option>
               </select>
             </div>
 
             <div v-else-if="isCabangSunter" class="space-y-1">
               <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor <span class="text-rose-600">*</span></label>
-              <select v-model="f.advisor" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-600 transition">
-                <option value="" disabled>-- Pilih SA Sunter --</option>
-                <option v-for="(adv, idx) in sunterAdvisors" :key="idx" :value="adv.nama">{{ adv.nama }} ({{ adv.hp }})</option>
+              <select v-model="f.advisor" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 uppercase focus:bg-white focus:outline-none focus:border-blue-600 transition">
+                <option value="" disabled>-- PILIH SA SUNTER --</option>
+                <option v-for="(adv, idx) in sunterAdvisors" :key="idx" :value="toUpperText(adv.nama)">{{ toUpperText(adv.nama) }} ({{ adv.hp }})</option>
               </select>
             </div>
 
             <div v-else class="space-y-1">
               <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor <span class="text-rose-600">*</span></label>
-              <input v-model="f.advisor" required placeholder="Nama SA" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition" />
+              <input
+                v-model="f.advisor"
+                @input="f.advisor = toUpperText(f.advisor)"
+                required
+                placeholder="NAMA SA"
+                class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 uppercase placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition"
+              />
             </div>
           </template>
 
@@ -624,25 +656,26 @@ async function save() {
               v-if="isCabangSunter"
               v-model="f.namaMekanik"
               required
-              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-600 transition"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 uppercase focus:bg-white focus:outline-none focus:border-blue-600 transition"
             >
-              <option value="" disabled>-- Pilih Mekanik Sunter --</option>
+              <option value="" disabled>-- PILIH MEKANIK SUNTER --</option>
               <option
                 v-if="f.namaMekanik && !sunterMechanics.includes(f.namaMekanik)"
-                :value="f.namaMekanik"
+                :value="toUpperText(f.namaMekanik)"
               >
-                {{ f.namaMekanik }}
+                {{ toUpperText(f.namaMekanik) }}
               </option>
-              <option v-for="(mk, idx) in sunterMechanics" :key="idx" :value="mk">
-                {{ idx + 1 }}. {{ mk }}
+              <option v-for="(mk, idx) in sunterMechanics" :key="idx" :value="toUpperText(mk)">
+                {{ idx + 1 }}. {{ toUpperText(mk) }}
               </option>
             </select>
             <input
               v-else
               v-model="f.namaMekanik"
+              @input="f.namaMekanik = toUpperText(f.namaMekanik)"
               required
-              placeholder="Nama mekanik"
-              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition"
+              placeholder="NAMA MEKANIK"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 uppercase placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition"
             />
           </div>
 
@@ -651,15 +684,22 @@ async function save() {
             <input
               type="tel"
               v-model="f.telp"
+              @input="f.telp = toUpperText(f.telp)"
               required
-              placeholder="08xxx"
-              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition"
+              placeholder="08XXX"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 uppercase placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition"
             />
           </div>
 
           <div class="space-y-1">
             <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">No. Polisi <span class="text-rose-600">*</span></label>
-            <input v-model="f.polisi" required placeholder="B 1234 XYZ" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 uppercase placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition" />
+            <input
+              v-model="f.polisi"
+              @input="f.polisi = toUpperText(f.polisi)"
+              required
+              placeholder="B 1234 XYZ"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 uppercase placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition"
+            />
           </div>
 
           <div class="space-y-1.5 sm:col-span-2 lg:col-span-3">
@@ -680,8 +720,8 @@ async function save() {
                   @input="syncRencanaField"
                   autocomplete="off"
                   required
-                  :placeholder="`Rencana kegiatan ke-${rIdx + 1} (Mis. Servis Berkala / 20 Nov 2026 / 5.000 km)`"
-                  class="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition"
+                  :placeholder="`RENCANA KEGIATAN KE-${rIdx + 1} (MIS. SERVIS BERKALA / 20 NOV 2026 / 5.000 KM)`"
+                  class="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 uppercase placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition"
                 />
                 <button
                   v-if="rencanaList.length > 1"
@@ -752,7 +792,13 @@ async function save() {
           <div v-for="(it, i) in f.items" :key="it.k" class="flex items-center gap-2 bg-slate-50/70 p-2 rounded-xl border border-slate-200/80">
             <span class="w-5 h-5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold flex items-center justify-center shrink-0">{{ i + 1 }}</span>
 
-            <input v-model="it.jasa" required placeholder="Nama Jasa / Sparepart *" class="flex-1 bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600" />
+            <input
+              v-model="it.jasa"
+              @input="it.jasa = toUpperText(it.jasa)"
+              required
+              placeholder="NAMA JASA / SPAREPART *"
+              class="flex-1 bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs text-slate-800 uppercase placeholder-slate-400 focus:outline-none focus:border-blue-600"
+            />
 
             <input
               type="text"
