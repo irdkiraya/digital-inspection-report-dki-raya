@@ -11,6 +11,7 @@ const props = defineProps({
   }
 })
 
+const MAX_RENCANA = 5
 const activeTab = ref('mapping') // 'mapping' | 'recap'
 const filterPriority = ref('ALL')
 const searchQuery = ref('')
@@ -45,6 +46,16 @@ const PRIORITY_CONFIG = {
 
 const getTodayStr = () => new Date().toISOString().slice(0, 10)
 
+function createRencanaRow(rencana = '', prioritas = 1) {
+  const p = Number(prioritas) || 1
+  const cfg = PRIORITY_CONFIG[p] || PRIORITY_CONFIG[1]
+  return {
+    rencana: String(rencana || ''),
+    prioritas: p,
+    bulan_target: cfg.defaultMonths
+  }
+}
+
 const form = reactive({
   inspection_id: '',
   tanggal_inspeksi: getTodayStr(),
@@ -55,7 +66,8 @@ const form = reactive({
   jasa_list: [],
   nominal: 0,
   prioritas: 1,
-  bulan_target: 2
+  bulan_target: 2,
+  rencana_items: [createRencanaRow('', 1)]
 })
 
 function formatRupiah(val) {
@@ -94,6 +106,84 @@ function safeParseJson(val) {
     }
   }
   return val
+}
+
+function extractRencanaFromIr(ir) {
+  if (!ir || typeof ir !== 'object') return []
+
+  const directList = safeParseJson(
+    ir.rencana_list ?? ir.rencanaList ?? ir.rencana_kegiatan_list ?? ir.payload?.rencana_list
+  )
+  if (Array.isArray(directList)) {
+    return directList
+      .map((item) => {
+        if (typeof item === 'string') return item.trim()
+        if (item && typeof item === 'object') {
+          return String(item.rencana ?? item.kegiatan ?? item.nama ?? item.text ?? '').trim()
+        }
+        return ''
+      })
+      .filter(Boolean)
+      .slice(0, MAX_RENCANA)
+  }
+
+  const rawText =
+    ir.rencana ??
+    ir.rencana_kegiatan ??
+    ir.rencanaKegiatan ??
+    ir.ovi ??
+    ir.payload?.rencana ??
+    ir.payload?.rencana_kegiatan ??
+    ''
+
+  const parsedText = safeParseJson(rawText)
+  if (Array.isArray(parsedText)) {
+    return parsedText
+      .map((x) => (typeof x === 'string' ? x.trim() : String(x?.rencana ?? x?.nama ?? '').trim()))
+      .filter(Boolean)
+      .slice(0, MAX_RENCANA)
+  }
+
+  const str = String(parsedText || '').trim()
+  if (!str || str === '-') return []
+
+  return str
+    .split(/\s*\|\s*|\s*;\s*|\n+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .slice(0, MAX_RENCANA)
+}
+
+function syncPrimaryPriorityFromRows() {
+  const first = form.rencana_items[0]
+  if (!first) return
+  const p = Number(first.prioritas) || 1
+  const cfg = PRIORITY_CONFIG[p] || PRIORITY_CONFIG[1]
+  first.bulan_target = cfg.defaultMonths
+  form.prioritas = p
+  form.bulan_target = cfg.defaultMonths
+}
+
+function addRencanaItem() {
+  if (form.rencana_items.length >= MAX_RENCANA) return
+  form.rencana_items.push(createRencanaRow('', 1))
+}
+
+function removeRencanaItem(idx) {
+  if (form.rencana_items.length <= 1) return
+  form.rencana_items.splice(idx, 1)
+  syncPrimaryPriorityFromRows()
+}
+
+function onRowPriorityChange(rowItem, idx) {
+  const p = Number(rowItem.prioritas) || 1
+  const cfg = PRIORITY_CONFIG[p] || PRIORITY_CONFIG[1]
+  rowItem.prioritas = p
+  rowItem.bulan_target = cfg.defaultMonths
+  if (idx === 0) {
+    form.prioritas = p
+    form.bulan_target = cfg.defaultMonths
+  }
 }
 
 function normalizeItemsArray(rawVal) {
@@ -283,6 +373,7 @@ function applyIrRecordToForm(ir) {
   form.advisor = String(ir.advisor || ir.nama_sa || ir.sa || '').trim()
 
   const { jasaText, jasaList, nominalVal } = extractIrJasaAndNominal(ir)
+  const extractedPlans = extractRencanaFromIr(ir)
 
   const plateKey = normalizePlate(ir.polisi || ir.no_polisi || form.no_polisi)
   const existingOvi = oviItems.value.find(
@@ -300,15 +391,33 @@ function applyIrRecordToForm(ir) {
           : []
   const finalNominal = nominalVal > 0 ? nominalVal : Number(existingOvi?.nominal || 0)
 
+  const plansToRender =
+    extractedPlans.length > 0
+      ? extractedPlans
+      : existingOvi?.rencana_kegiatan
+        ? String(existingOvi.rencana_kegiatan)
+            .split(/\s*\|\s*|\s*;\s*/)
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .slice(0, MAX_RENCANA)
+        : ['']
+
+  form.rencana_items = (plansToRender.length ? plansToRender : ['']).map((txt, idx) =>
+    createRencanaRow(txt, idx === 0 ? form.prioritas : 1)
+  )
+  syncPrimaryPriorityFromRows()
+
   form.jasa = finalJasaText
   form.jasa_list = finalJasaList
   form.nominal = finalNominal
   nominalInputText.value = formatRupiah(finalNominal)
 
   const tglLabel = form.tanggal_inspeksi || '-'
-  matchedIrInfo.value = finalJasaText || finalNominal > 0
-    ? `Data IR ditemukan (${tglLabel}) · ${finalJasaList.length || 1} jasa · ${formatRupiah(finalNominal)}`
-    : `Data IR ditemukan (${tglLabel}) — jasa/nominal di IR kosong, silakan lengkapi`
+  const rencanaCount = form.rencana_items.filter((r) => r.rencana.trim()).length
+  matchedIrInfo.value =
+    finalJasaText || finalNominal > 0 || rencanaCount > 0
+      ? `Data IR ditemukan (${tglLabel}) · ${rencanaCount} rencana · ${formatRupiah(finalNominal)}`
+      : `Data IR ditemukan (${tglLabel}) — jasa/nominal di IR kosong, silakan lengkapi`
 }
 
 function onNominalInput(e) {
@@ -446,6 +555,10 @@ const computedH7Date = computed(() =>
 function onPriorityChange() {
   const cfg = PRIORITY_CONFIG[Number(form.prioritas)] || PRIORITY_CONFIG[1]
   form.bulan_target = cfg.defaultMonths
+  if (form.rencana_items.length > 0) {
+    form.rencana_items[0].prioritas = Number(form.prioritas)
+    form.rencana_items[0].bulan_target = cfg.defaultMonths
+  }
 }
 
 function buildCompleteKabengEmail(data) {
@@ -453,6 +566,16 @@ function buildCompleteKabengEmail(data) {
     Array.isArray(data.jasa_list) && data.jasa_list.length
       ? data.jasa_list.join('\n')
       : data.jasa
+
+  const rencanaFormatted =
+    Array.isArray(data.rencana_items) && data.rencana_items.length
+      ? data.rencana_items
+          .map(
+            (r, idx) =>
+              `${idx + 1}. ${r.rencana} — Prioritas ${r.prioritas} (${PRIORITY_CONFIG[r.prioritas]?.rangeText || ''}, Target: ${r.tanggal_jatuh_tempo})`
+          )
+          .join('\n')
+      : data.rencana_kegiatan || '-'
 
   return [
     'Kepada Yth. Kepala Bengkel,',
@@ -463,8 +586,8 @@ function buildCompleteKabengEmail(data) {
     `- No. Polisi: ${data.no_polisi}`,
     `- Nama Customer: ${data.nama_customer}`,
     `- Tanggal Pemeriksaan IR: ${data.tanggal_inspeksi}`,
-    `- Prioritas: Prioritas ${data.prioritas} (${PRIORITY_CONFIG[data.prioritas]?.rangeText || ''})`,
-    `- Target Penggantian: ${data.tanggal_jatuh_tempo}`,
+    `- Rencana Kegiatan & Skala Prioritas:\n${rencanaFormatted}`,
+    `- Target Penggantian Utama: ${data.tanggal_jatuh_tempo}`,
     `- Jasa (Urutan IR):\n${jasaFormatted}`,
     `- Estimasi Nominal: ${formatRupiah(data.nominal)}`
   ].join('\n')
@@ -585,9 +708,31 @@ async function saveMapping() {
   if (isSaving.value) return
   statusMsg.value = { text: '', type: '' }
 
-  if (!form.no_polisi.trim() || !form.nama_customer.trim() || !form.jasa.trim()) {
+  const validRencanaItems = form.rencana_items
+    .slice(0, MAX_RENCANA)
+    .map((item) => {
+      const p = Number(item.prioritas) || 1
+      const cfg = PRIORITY_CONFIG[p] || PRIORITY_CONFIG[1]
+      const months = Number(item.bulan_target) || cfg.defaultMonths
+      const dueDate = addMonthsSafe(form.tanggal_inspeksi, months)
+      return {
+        rencana: String(item.rencana || '').trim(),
+        prioritas: p,
+        bulan_target: months,
+        tanggal_jatuh_tempo: dueDate,
+        tanggal_reminder_h7: minusDaysSafe(dueDate, 7)
+      }
+    })
+    .filter((item) => item.rencana !== '')
+
+  if (
+    !form.no_polisi.trim() ||
+    !form.nama_customer.trim() ||
+    !form.jasa.trim() ||
+    validRencanaItems.length === 0
+  ) {
     statusMsg.value = {
-      text: 'No. Polisi, Nama Customer, dan Jasa wajib diisi.',
+      text: 'No. Polisi, Nama Customer, Jasa, dan minimal 1 Rencana Kegiatan wajib diisi.',
       type: 'error'
     }
     return
@@ -604,6 +749,9 @@ async function saveMapping() {
             .map((s) => s.trim())
             .filter(Boolean)
 
+    const primaryRencana = validRencanaItems[0]
+    const joinedRencana = validRencanaItems.map((r) => r.rencana).join(' | ')
+
     const basePayload = {
       id:
         typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -615,13 +763,15 @@ async function saveMapping() {
       no_polisi: form.no_polisi.trim().toUpperCase(),
       nama_customer: form.nama_customer.trim(),
       advisor: form.advisor.trim() || profile?.nama || 'Service Advisor',
+      rencana_kegiatan: joinedRencana,
+      rencana_items: validRencanaItems,
       jasa: form.jasa.trim(),
       jasa_list: jasaListFinal,
       nominal: Number(form.nominal || 0),
-      prioritas: Number(form.prioritas),
-      estimasi_bulan: Number(form.bulan_target),
-      tanggal_jatuh_tempo: computedDueDate.value,
-      tanggal_reminder_h7: computedH7Date.value
+      prioritas: primaryRencana.prioritas,
+      estimasi_bulan: primaryRencana.bulan_target,
+      tanggal_jatuh_tempo: primaryRencana.tanggal_jatuh_tempo,
+      tanggal_reminder_h7: primaryRencana.tanggal_reminder_h7
     }
 
     const payload = {
@@ -668,6 +818,9 @@ async function saveMapping() {
     form.jasa = ''
     form.jasa_list = []
     form.nominal = 0
+    form.prioritas = 1
+    form.bulan_target = 2
+    form.rencana_items = [createRencanaRow('', 1)]
     nominalInputText.value = 'Rp 0'
     form.inspection_id = ''
     matchedIrInfo.value = ''
@@ -742,7 +895,8 @@ const filteredRecapItems = computed(() => {
       !q ||
       (item.no_polisi || '').toLowerCase().includes(q) ||
       (item.nama_customer || '').toLowerCase().includes(q) ||
-      (item.jasa || '').toLowerCase().includes(q)
+      (item.jasa || '').toLowerCase().includes(q) ||
+      (item.rencana_kegiatan || '').toLowerCase().includes(q)
     return matchPrio && matchQuery
   })
 })
@@ -861,18 +1015,69 @@ onMounted(async () => {
               class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2 py-1 text-[11px] font-bold text-slate-800"
             />
           </div>
+        </div>
 
-          <div class="space-y-0.5 col-span-2 sm:col-span-3">
-            <label class="text-[9px] font-bold text-slate-700 uppercase">Skala Prioritas</label>
-            <select
-              v-model.number="form.prioritas"
-              @change="onPriorityChange"
-              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2 py-1 text-[11px] font-bold text-slate-800"
+        <!-- RENCANA KEGIATAN BERDAMPINGAN LANGSUNG DENGAN SKALA PRIORITAS (1 - 5 BARIS) -->
+        <div class="space-y-1.5 pt-1 border-t border-slate-100">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[9px] font-bold text-slate-700 uppercase">
+              Rencana Kegiatan & Skala Prioritas * ({{ form.rencana_items.length }}/{{ MAX_RENCANA }})
+            </span>
+            <button
+              v-if="form.rencana_items.length < MAX_RENCANA"
+              type="button"
+              @click="addRencanaItem"
+              class="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[9px] font-bold border border-slate-200 cursor-pointer"
             >
-              <option :value="1">Prioritas 1 (1–2 Bulan)</option>
-              <option :value="2">Prioritas 2 (3–5 Bulan)</option>
-              <option :value="3">Prioritas 3 (6–8 Bulan)</option>
-            </select>
+              + Tambah Rencana
+            </button>
+          </div>
+
+          <div
+            v-for="(rowItem, idx) in form.rencana_items"
+            :key="idx"
+            class="grid grid-cols-1 sm:grid-cols-12 gap-1.5 items-center bg-slate-50/80 p-1.5 rounded-xl border border-slate-200/80"
+          >
+            <div class="sm:col-span-7 space-y-0.5">
+              <label class="text-[8px] font-bold text-slate-600 uppercase">
+                Rencana Kegiatan {{ idx + 1 }} *
+              </label>
+              <input
+                v-model="rowItem.rencana"
+                placeholder="Otomatis dari Rencana Kegiatan IR / isi rencana"
+                class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 text-[11px] text-slate-800 focus:outline-none focus:border-blue-600"
+              />
+            </div>
+
+            <div class="sm:col-span-4 space-y-0.5">
+              <label class="text-[8px] font-bold text-slate-600 uppercase">
+                Skala Prioritas
+              </label>
+              <select
+                v-model.number="rowItem.prioritas"
+                @change="onRowPriorityChange(rowItem, idx)"
+                class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-800"
+              >
+                <option :value="1">Prioritas 1 (1–2 Bulan)</option>
+                <option :value="2">Prioritas 2 (3–5 Bulan)</option>
+                <option :value="3">Prioritas 3 (6–8 Bulan)</option>
+              </select>
+              <p class="text-[8px] font-semibold text-slate-500">
+                Target: {{ addMonthsSafe(form.tanggal_inspeksi, rowItem.bulan_target) }}
+              </p>
+            </div>
+
+            <div class="sm:col-span-1 flex justify-end">
+              <button
+                v-if="form.rencana_items.length > 1"
+                type="button"
+                @click="removeRencanaItem(idx)"
+                class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-bold cursor-pointer"
+                title="Hapus rencana"
+              >
+                ×
+              </button>
+            </div>
           </div>
         </div>
 
@@ -893,7 +1098,7 @@ onMounted(async () => {
         <div class="flex items-center gap-1.5">
           <input
             v-model="searchQuery"
-            placeholder="Cari nopol, nama, jasa..."
+            placeholder="Cari nopol, nama, rencana, jasa..."
             class="bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1 text-[11px] text-slate-800 flex-1 min-w-0"
           />
           <select
@@ -912,7 +1117,7 @@ onMounted(async () => {
             <thead>
               <tr class="bg-slate-100/80 border-b border-slate-200 text-[9px] font-bold text-slate-700 uppercase">
                 <th class="py-1.5 px-2">Unit</th>
-                <th class="py-1.5 px-2">Jasa</th>
+                <th class="py-1.5 px-2">Rencana & Jasa</th>
                 <th class="py-1.5 px-2">Nominal</th>
                 <th class="py-1.5 px-2">Prioritas</th>
                 <th class="py-1.5 px-2 text-right">Delete</th>
@@ -924,7 +1129,12 @@ onMounted(async () => {
                   <span class="font-extrabold text-slate-900">{{ item.no_polisi }}</span>
                   <span class="text-slate-500 block text-[9px]">{{ item.nama_customer }}</span>
                 </td>
-                <td class="py-1.5 px-2 font-semibold text-slate-800">{{ item.jasa }}</td>
+                <td class="py-1.5 px-2 text-slate-800">
+                  <span v-if="item.rencana_kegiatan" class="font-bold text-blue-700 block text-[9px]">
+                    Rencana: {{ item.rencana_kegiatan }}
+                  </span>
+                  <span class="font-semibold">{{ item.jasa }}</span>
+                </td>
                 <td class="py-1.5 px-2 font-bold text-slate-700 whitespace-nowrap">
                   {{ formatRupiah(item.nominal) }}
                 </td>
