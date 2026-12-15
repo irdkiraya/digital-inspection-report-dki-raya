@@ -26,7 +26,10 @@ const form = reactive({
   tanggal: new Date().toISOString().slice(0, 10),
   jam: '08:30',
   nominal: 0,
-  status: 'Hadir'
+  status: 'Hadir',
+  sumber_ovi: 'Hadir', // 'Hadir' | 'Pengerjaan di Luar' | 'Others (Input Manual)'
+  catatan_manual: '',
+  ovi_source_id: null
 })
 
 const nominalInputText = ref('Rp 0')
@@ -42,6 +45,10 @@ function getActiveProfile() {
 function getStorageKey(profile = getActiveProfile()) {
   const keyPart = profile?.id || profile?.cabang || profile?.branch || profile?.email || 'default'
   return `ovi_arrivals_${String(keyPart).toLowerCase().trim()}`
+}
+
+function normalizePlate(val) {
+  return String(val || '').replace(/\s+/g, '').toUpperCase().trim()
 }
 
 function formatRupiah(val) {
@@ -104,6 +111,46 @@ function readLocalOviReferences(profile = getActiveProfile()) {
   }
   return merged
 }
+
+function getOviDueDate(oviItem) {
+  return String(
+    oviItem?.tanggal_jatuh_tempo ||
+      oviItem?.target_follow_up ||
+      oviItem?.tanggal_inspeksi ||
+      oviItem?.tgl_input ||
+      ''
+  ).slice(0, 10)
+}
+
+function isOviResolved(oviItem) {
+  const plate = normalizePlate(oviItem?.no_polisi || oviItem?.polisi)
+  if (!plate) return false
+  return arrivals.value.some((arr) => {
+    const samePlate = normalizePlate(arr.no_polisi) === plate
+    const sameRefId = oviItem?.id && arr.ovi_source_id && String(arr.ovi_source_id) === String(oviItem.id)
+    const activeStatus = ['Hadir', 'Pengerjaan di Luar', 'Others (Input Manual)'].includes(arr.status)
+    return activeStatus && (samePlate || sameRefId)
+  })
+}
+
+// OVI yang sudah masuk tanggal servis (<= selectedDate) dan belum datang/belum diselesaikan SA -> terus muncul otomatis
+const pendingDueOviList = computed(() => {
+  const refDate = String(selectedDate.value || new Date().toISOString().slice(0, 10)).slice(0, 10)
+  return oviReferenceList.value.filter((ovi) => {
+    const due = getOviDueDate(ovi)
+    const isDueReached = !due || due <= refDate
+    return isDueReached && !isOviResolved(ovi)
+  })
+})
+
+const resolvedDueOviCount = computed(() => {
+  const refDate = String(selectedDate.value || new Date().toISOString().slice(0, 10)).slice(0, 10)
+  return oviReferenceList.value.filter((ovi) => {
+    const due = getOviDueDate(ovi)
+    const isDueReached = !due || due <= refDate
+    return isDueReached && isOviResolved(ovi)
+  }).length
+})
 
 async function loadInitialData() {
   const profile = getActiveProfile()
@@ -181,7 +228,7 @@ const hadirUnitsList = computed(() => {
   const targetDate = String(selectedDate.value || '').slice(0, 10)
   return arrivals.value.filter(
     (item) =>
-      item.status === 'Hadir' &&
+      ['Hadir', 'Pengerjaan di Luar', 'Others (Input Manual)'].includes(item.status) &&
       (!targetDate || String(item.tanggal || '').slice(0, 10) === targetDate)
   )
 })
@@ -197,10 +244,12 @@ const summary = computed(() => {
   const rataRataRupiahPerUnit = unitMasuk > 0 ? Math.round(totalRupiah / unitMasuk) : 0
   const rupiahPersen = unitMasukPersen
 
-  const belumDatangBase = Math.max(0, totalLaporan - unitMasuk)
-  const oviCount = oviReferenceList.value.length
+  const belumDatangOviCount = pendingDueOviList.value.length
+  const totalOviJatuhTempo = belumDatangOviCount + resolvedDueOviCount.value
   const oviPersen =
-    belumDatangBase > 0 ? Math.min(100, Math.round((oviCount / belumDatangBase) * 100)) : 0
+    totalOviJatuhTempo > 0
+      ? Math.min(100, Math.round((resolvedDueOviCount.value / totalOviJatuhTempo) * 100))
+      : 0
 
   return {
     unitMasuk,
@@ -209,8 +258,9 @@ const summary = computed(() => {
     totalRupiah,
     rataRataRupiahPerUnit,
     rupiahPersen,
-    belumDatangBase,
-    oviCount,
+    belumDatangOviCount,
+    totalOviJatuhTempo,
+    resolvedDueOviCount: resolvedDueOviCount.value,
     oviPersen
   }
 })
@@ -235,29 +285,43 @@ const horizontalBars = computed(() => [
   {
     key: 'ovi',
     label: '3. OVI vs Belum Datang',
-    valueText: `${summary.value.oviCount} OVI / ${summary.value.belumDatangBase} unit (${summary.value.oviPersen}%)`,
+    valueText: `${summary.value.belumDatangOviCount} belum datang · ${summary.value.resolvedDueOviCount} selesai (${summary.value.oviPersen}%)`,
     percent: summary.value.oviPersen,
     gradientClass: 'from-violet-600 via-purple-500 to-fuchsia-500',
     badgeClass: 'text-violet-700 bg-violet-50 border-violet-200/80'
   }
 ])
 
-function openAddModal() {
+function openAddModal(preset = null) {
   editingId.value = null
-  form.no_polisi = ''
-  form.nama_customer = ''
-  form.jasa = ''
+  form.no_polisi = normalizePlate(preset?.no_polisi || preset?.polisi || '')
+  form.nama_customer = String(preset?.nama_customer || preset?.nama || '').toUpperCase()
+  const rencanaLabel = preset?.rencana_kegiatan || preset?.rencana || ''
+  const jasaLabel = preset?.jasa || ''
+  form.jasa = String(
+    rencanaLabel && jasaLabel ? `${rencanaLabel} · ${jasaLabel}` : rencanaLabel || jasaLabel || ''
+  ).toUpperCase()
   form.tanggal = selectedDate.value
   form.jam = '09:00'
-  form.nominal = 0
-  nominalInputText.value = 'Rp 0'
-  form.status = 'Hadir'
+  form.nominal = Number(preset?.nominal || 0)
+  nominalInputText.value = formatRupiah(form.nominal)
+  form.status = preset?.mode || 'Hadir'
+  form.sumber_ovi = preset?.mode || 'Hadir'
+  form.catatan_manual = ''
+  form.ovi_source_id = preset?.id || null
   isModalOpen.value = true
+}
+
+function openSaOptionForOvi(oviItem, mode) {
+  openAddModal({
+    ...oviItem,
+    mode
+  })
 }
 
 function openEditModal(item) {
   editingId.value = item.id
-  form.no_polisi = String(item.no_polisi || '').toUpperCase()
+  form.no_polisi = normalizePlate(item.no_polisi || '')
   form.nama_customer = String(item.nama_customer || '').toUpperCase()
   form.jasa = String(item.jasa || '').toUpperCase()
   form.tanggal = String(item.tanggal || selectedDate.value).slice(0, 10)
@@ -265,22 +329,26 @@ function openEditModal(item) {
   form.nominal = Number(item.nominal || 0)
   nominalInputText.value = formatRupiah(form.nominal)
   form.status = item.status || 'Hadir'
+  form.sumber_ovi = item.sumber_ovi || item.status || 'Hadir'
+  form.catatan_manual = String(item.catatan_manual || '').toUpperCase()
+  form.ovi_source_id = item.ovi_source_id || null
   isModalOpen.value = true
 }
 
 function onPlateAutocomplete() {
-  form.no_polisi = String(form.no_polisi || '').toUpperCase()
+  form.no_polisi = normalizePlate(form.no_polisi)
   const clean = form.no_polisi.replace(/\s+/g, '')
   if (!clean) return
   const matched = oviReferenceList.value.find(
-    (item) => String(item.no_polisi || '').replace(/\s+/g, '').toUpperCase() === clean
+    (item) => normalizePlate(item.no_polisi || item.polisi) === clean
   )
   if (matched) {
-    if (!form.nama_customer && matched.nama_customer) {
-      form.nama_customer = String(matched.nama_customer).toUpperCase()
+    form.ovi_source_id = matched.id || form.ovi_source_id
+    if (!form.nama_customer) {
+      form.nama_customer = String(matched.nama_customer || matched.nama || '').toUpperCase()
     }
-    if (!form.jasa && matched.jasa) {
-      form.jasa = String(matched.jasa).toUpperCase()
+    if (!form.jasa) {
+      form.jasa = String(matched.rencana_kegiatan || matched.jasa || '').toUpperCase()
     }
     if (!form.nominal && Number(matched.nominal) > 0) {
       form.nominal = Number(matched.nominal)
@@ -290,14 +358,24 @@ function onPlateAutocomplete() {
 }
 
 async function saveArrival() {
-  form.no_polisi = String(form.no_polisi || '').trim().toUpperCase()
+  form.no_polisi = normalizePlate(form.no_polisi)
   form.nama_customer = String(form.nama_customer || '').trim().toUpperCase()
   form.jasa = String(form.jasa || '').trim().toUpperCase()
+  form.catatan_manual = String(form.catatan_manual || '').trim().toUpperCase()
 
   if (!form.no_polisi) {
     statusBanner.value = { text: 'No. Polisi wajib diisi.', type: 'error' }
     return
   }
+
+  const finalStatus =
+    form.sumber_ovi === 'Pengerjaan di Luar' || form.sumber_ovi === 'Others (Input Manual)'
+      ? form.sumber_ovi
+      : form.status || 'Hadir'
+
+  const jasaDisplay = form.catatan_manual
+    ? `${form.jasa || 'OVI'} (${form.catatan_manual})`
+    : form.jasa || finalStatus
 
   const profile = getActiveProfile()
   const payload = {
@@ -307,13 +385,16 @@ async function saveArrival() {
         ? crypto.randomUUID()
         : `arr-${Date.now()}`),
     id_profile: profile?.id || null,
+    ovi_source_id: form.ovi_source_id || null,
     no_polisi: form.no_polisi,
     nama_customer: form.nama_customer || 'PELANGGAN UMUM',
-    jasa: form.jasa || 'SERVIS BERKALA / OVI',
+    jasa: jasaDisplay,
+    catatan_manual: form.catatan_manual,
+    sumber_ovi: finalStatus,
     tanggal: form.tanggal || selectedDate.value,
     jam: form.jam || '09:00',
     nominal: Number(form.nominal || 0),
-    status: form.status,
+    status: finalStatus,
     created_at: new Date().toISOString()
   }
 
@@ -336,7 +417,7 @@ async function saveArrival() {
 
   isModalOpen.value = false
   statusBanner.value = {
-    text: `${payload.no_polisi} (${payload.nama_customer} · ${formatRupiah(payload.nominal)}) tersimpan.`,
+    text: `${payload.no_polisi} (${finalStatus} · ${formatRupiah(payload.nominal)}) tersimpan.`,
     type: 'success'
   }
 }
@@ -390,7 +471,7 @@ onBeforeUnmount(() => {
         />
         <button
           type="button"
-          @click="openAddModal"
+          @click="openAddModal()"
           class="px-2.5 py-1 rounded-lg bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 hover:brightness-105 text-white text-[10px] font-bold shadow-2xs cursor-pointer transition"
         >
           + Tambah
@@ -443,20 +524,57 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- 3. OVI -->
-      <div class="bg-gradient-to-r from-white via-violet-50/50 to-purple-50/60 rounded-2xl border border-violet-200/80 px-3 py-2 flex items-center justify-between shadow-2xs">
-        <div>
-          <p class="text-[9px] font-extrabold uppercase tracking-wider bg-gradient-to-r from-violet-700 to-fuchsia-600 bg-clip-text text-transparent">
-            3. OVI (1 Hari Aktif · vs {{ summary.belumDatangBase }} Belum Datang)
-          </p>
-          <p class="text-sm font-black text-slate-900 leading-tight">
-            {{ summary.oviCount }} <span class="text-[10px] font-bold text-slate-500">OVI / {{ summary.belumDatangBase }} unit</span>
-          </p>
+      <!-- 3. OVI BERJENJANG (JATUH TEMPO BELUM DATANG VS SELESAI) -->
+      <div class="bg-gradient-to-r from-white via-violet-50/50 to-purple-50/60 rounded-2xl border border-violet-200/80 px-3 py-2 space-y-1.5 shadow-2xs">
+        <div class="flex items-center justify-between">
+          <div>
+            <p class="text-[9px] font-extrabold uppercase tracking-wider bg-gradient-to-r from-violet-700 to-fuchsia-600 bg-clip-text text-transparent">
+              3. OVI Berjenjang · {{ summary.belumDatangOviCount }} Belum Datang vs {{ summary.resolvedDueOviCount }} Selesai
+            </p>
+            <p class="text-sm font-black text-slate-900 leading-tight">
+              {{ summary.belumDatangOviCount }} <span class="text-[10px] font-bold text-rose-600">belum datang</span>
+              <span class="text-[10px] font-bold text-slate-500"> / {{ summary.totalOviJatuhTempo }} jatuh tempo</span>
+            </p>
+          </div>
+          <div class="w-24 text-right">
+            <p class="text-[10px] font-extrabold text-violet-700">{{ summary.oviPersen }}%</p>
+            <div class="w-full h-1.5 bg-violet-100 rounded-full overflow-hidden mt-0.5">
+              <div class="h-full bg-gradient-to-r from-violet-600 to-fuchsia-500 rounded-full transition-all duration-300" :style="{ width: `${summary.oviPersen}%` }"></div>
+            </div>
+          </div>
         </div>
-        <div class="w-24 text-right">
-          <p class="text-[10px] font-extrabold text-violet-700">{{ summary.oviPersen }}%</p>
-          <div class="w-full h-1.5 bg-violet-100 rounded-full overflow-hidden mt-0.5">
-            <div class="h-full bg-gradient-to-r from-violet-600 to-fuchsia-500 rounded-full transition-all duration-300" :style="{ width: `${summary.oviPersen}%` }"></div>
+
+        <!-- Daftar OVI masuk tanggal servis yang belum datang: terus muncul otomatis hingga SA pilih 1. Pengerjaan di Luar atau 2. Others (Diinput Manual) -->
+        <div v-if="pendingDueOviList.length" class="pt-1 border-t border-violet-100 space-y-1 max-h-28 overflow-y-auto">
+          <div
+            v-for="ovi in pendingDueOviList"
+            :key="ovi.id"
+            class="bg-white/90 border border-rose-200/80 rounded-xl px-2 py-1 flex flex-wrap items-center justify-between gap-1.5 text-[9px]"
+          >
+            <div class="min-w-0">
+              <span class="font-extrabold text-rose-700 uppercase">
+                {{ ovi.no_polisi }} · {{ ovi.nama_customer }}
+              </span>
+              <span class="text-slate-500 block truncate">
+                Target: {{ getOviDueDate(ovi) || '-' }} · {{ ovi.rencana_kegiatan || ovi.jasa || 'OVI' }}
+              </span>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                @click="openSaOptionForOvi(ovi, 'Pengerjaan di Luar')"
+                class="px-1.5 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold cursor-pointer"
+              >
+                1. Pengerjaan di Luar
+              </button>
+              <button
+                type="button"
+                @click="openSaOptionForOvi(ovi, 'Others (Input Manual)')"
+                class="px-1.5 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold cursor-pointer"
+              >
+                2. Others (Input Manual)
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -508,7 +626,9 @@ onBeforeUnmount(() => {
             <p class="font-extrabold text-slate-900 uppercase truncate">
               {{ item.no_polisi }} <span class="font-semibold text-slate-500">· {{ item.nama_customer }}</span>
             </p>
-            <p class="text-[9px] text-slate-400 uppercase truncate">{{ item.tanggal }} · {{ item.jasa }}</p>
+            <p class="text-[9px] text-slate-400 uppercase truncate">
+              {{ item.tanggal }} · {{ item.status }} · {{ item.jasa }}
+            </p>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
             <span class="font-extrabold text-slate-900">{{ formatRupiah(item.nominal) }}</span>
@@ -550,7 +670,7 @@ onBeforeUnmount(() => {
       <div class="bg-white rounded-2xl border border-slate-200 w-full max-w-sm p-3.5 space-y-2.5 shadow-xl text-xs">
         <div class="flex items-center justify-between border-b border-slate-100 pb-1.5">
           <h4 class="font-extrabold text-slate-900">
-            {{ editingId ? 'Edit Kedatangan' : 'Tambah Unit Masuk' }}
+            {{ editingId ? 'Edit Kedatangan' : 'Catat Kedatangan / OVI' }}
           </h4>
           <button type="button" @click="isModalOpen = false" class="text-slate-400 font-bold cursor-pointer">✕</button>
         </div>
@@ -573,15 +693,15 @@ onBeforeUnmount(() => {
           </div>
 
           <div>
-            <label class="text-[9px] font-bold text-slate-600 uppercase">Status</label>
+            <label class="text-[9px] font-bold text-slate-600 uppercase">Pilihan SA</label>
             <select
-              v-model="form.status"
+              v-model="form.sumber_ovi"
+              @change="form.status = form.sumber_ovi"
               class="mt-0.5 w-full bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 font-bold text-[11px]"
             >
-              <option value="Hadir">Hadir</option>
-              <option value="Terjadwal">Terjadwal</option>
-              <option value="Reschedule">Reschedule</option>
-              <option value="Batal">Batal</option>
+              <option value="Hadir">Hadir di Bengkel</option>
+              <option value="Pengerjaan di Luar">1. Pengerjaan di Luar</option>
+              <option value="Others (Input Manual)">2. Others (Input Manual)</option>
             </select>
           </div>
 
@@ -596,12 +716,22 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="col-span-2">
-            <label class="text-[9px] font-bold text-slate-600 uppercase">Jasa / Keterangan</label>
+            <label class="text-[9px] font-bold text-slate-600 uppercase">Jasa / Rencana OVI</label>
             <input
               v-model="form.jasa"
               @input="form.jasa = String(form.jasa || '').toUpperCase()"
               placeholder="SERVIS BERKALA / OVI"
               class="mt-0.5 w-full bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 uppercase text-[11px]"
+            />
+          </div>
+
+          <div v-if="form.sumber_ovi === 'Others (Input Manual)'" class="col-span-2">
+            <label class="text-[9px] font-bold text-indigo-700 uppercase">Catatan / Keterangan Manual SA *</label>
+            <input
+              v-model="form.catatan_manual"
+              @input="form.catatan_manual = String(form.catatan_manual || '').toUpperCase()"
+              placeholder="CONTOH: RESCHEDULE / KONFIRMASI SA / PART INDEN"
+              class="mt-0.5 w-full bg-indigo-50/50 border border-indigo-300 rounded-lg px-2 py-1 uppercase text-[11px]"
             />
           </div>
 
