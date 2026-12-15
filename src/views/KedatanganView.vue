@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { supabase } from '../supabase'
 
 const props = defineProps({
@@ -9,10 +9,6 @@ const props = defineProps({
   }
 })
 
-const BASE_TOTAL_REPORTS = 74
-const BASE_ARRIVED_UNITS = 16
-const BASE_SAMPLE_NOMINAL = 1500000
-
 const selectedDate = ref(new Date().toISOString().slice(0, 10))
 const isModalOpen = ref(false)
 const editingId = ref(null)
@@ -20,8 +16,8 @@ const statusBanner = ref({ text: '', type: '' })
 
 const arrivals = ref([])
 const oviReferenceList = ref([])
-const totalReportsCount = ref(BASE_TOTAL_REPORTS)
-const baseArrivedCount = ref(BASE_ARRIVED_UNITS)
+const totalReportsCount = ref(0)
+let realtimeChannel = null
 
 const form = reactive({
   no_polisi: '',
@@ -43,9 +39,9 @@ function getActiveProfile() {
   }
 }
 
-function getStorageKey() {
-  const profile = getActiveProfile()
-  return `ovi_arrivals_${profile?.id || 'default'}`
+function getStorageKey(profile = getActiveProfile()) {
+  const keyPart = profile?.id || profile?.cabang || profile?.branch || profile?.email || 'default'
+  return `ovi_arrivals_${String(keyPart).toLowerCase().trim()}`
 }
 
 function formatRupiah(val) {
@@ -74,29 +70,31 @@ function onNominalInput(e) {
   nominalInputText.value = formatRupiah(num)
 }
 
-function persistLocalArrivals(list) {
+function persistLocalArrivals(list, profile = getActiveProfile()) {
   try {
-    localStorage.setItem(getStorageKey(), JSON.stringify(list))
+    localStorage.setItem(getStorageKey(profile), JSON.stringify(list))
   } catch (err) {
     console.error('Gagal menyimpan data kedatangan lokal:', err)
   }
 }
 
-function readLocalArrivals() {
+function readLocalArrivals(profile = getActiveProfile()) {
   try {
-    const parsed = JSON.parse(localStorage.getItem(getStorageKey()) || '[]')
+    const parsed = JSON.parse(localStorage.getItem(getStorageKey(profile)) || '[]')
     return Array.isArray(parsed) ? parsed : []
   } catch {
     return []
   }
 }
 
-function readLocalOviReferences() {
+function readLocalOviReferences(profile = getActiveProfile()) {
   const merged = []
+  const profileId = profile?.id ? String(profile.id) : ''
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i)
       if (key && key.startsWith('ovi_remappings_')) {
+        if (profileId && !key.endsWith(`_${profileId}`)) continue
         const list = JSON.parse(localStorage.getItem(key) || '[]')
         if (Array.isArray(list)) merged.push(...list)
       }
@@ -109,24 +107,25 @@ function readLocalOviReferences() {
 
 async function loadInitialData() {
   const profile = getActiveProfile()
-  const localArrivals = readLocalArrivals()
-  const localOvi = readLocalOviReferences()
-  oviReferenceList.value = localOvi
+  const localArrivals = readLocalArrivals(profile)
+  oviReferenceList.value = readLocalOviReferences(profile)
 
-  if (props.totalReportsOverride !== null && Number(props.totalReportsOverride) > 0) {
-    totalReportsCount.value = Math.max(BASE_TOTAL_REPORTS, Number(props.totalReportsOverride))
+  if (props.totalReportsOverride !== null && Number(props.totalReportsOverride) >= 0) {
+    totalReportsCount.value = Number(props.totalReportsOverride)
   } else if (profile?.id) {
     try {
       const { count, error } = await supabase
         .from('inspeksi')
         .select('id', { count: 'exact', head: true })
         .eq('id_profile', profile.id)
-      if (!error && typeof count === 'number' && count > 0) {
-        totalReportsCount.value = Math.max(BASE_TOTAL_REPORTS, count)
+      if (!error && typeof count === 'number') {
+        totalReportsCount.value = count
       }
     } catch {
-      totalReportsCount.value = BASE_TOTAL_REPORTS
+      totalReportsCount.value = 0
     }
+  } else {
+    totalReportsCount.value = 0
   }
 
   let remoteArrivals = []
@@ -136,7 +135,7 @@ async function loadInitialData() {
         .from('ovi_arrivals')
         .select('*')
         .eq('id_profile', profile.id)
-        .order('tanggal', { ascending: false })
+        .order('created_at', { ascending: false })
 
       if (!error && Array.isArray(data)) {
         remoteArrivals = data
@@ -151,36 +150,57 @@ async function loadInitialData() {
   for (const item of remoteArrivals) if (item?.id) map.set(String(item.id), item)
   const mergedArrivals = Array.from(map.values())
   arrivals.value = mergedArrivals
-  persistLocalArrivals(mergedArrivals)
+  persistLocalArrivals(mergedArrivals, profile)
+}
 
-  const hadirRecorded = mergedArrivals.filter((r) => r.status === 'Hadir').length
-  baseArrivedCount.value = hadirRecorded >= BASE_ARRIVED_UNITS ? 0 : BASE_ARRIVED_UNITS - hadirRecorded
+function subscribeRealtime() {
+  if (realtimeChannel) {
+    supabase.removeChannel(realtimeChannel)
+    realtimeChannel = null
+  }
+  const profile = getActiveProfile()
+  const filterStr = profile?.id ? `id_profile=eq.${profile.id}` : undefined
+
+  try {
+    realtimeChannel = supabase
+      .channel(`ovi-arrivals-${profile?.id || 'global'}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'ovi_arrivals', filter: filterStr },
+        () => {
+          loadInitialData()
+        }
+      )
+      .subscribe()
+  } catch {
+    // abaikan jika realtime tidak aktif
+  }
 }
 
 const hadirUnitsList = computed(() => {
-  const hadirRows = arrivals.value.filter((item) => item.status === 'Hadir')
-  const hadirSelected = hadirRows.filter(
-    (item) => String(item.tanggal || '').slice(0, 10) === selectedDate.value
+  const targetDate = String(selectedDate.value || '').slice(0, 10)
+  return arrivals.value.filter(
+    (item) =>
+      item.status === 'Hadir' &&
+      (!targetDate || String(item.tanggal || '').slice(0, 10) === targetDate)
   )
-  return hadirSelected.length > 0 ? hadirSelected : hadirRows
 })
 
 const summary = computed(() => {
-  const totalLaporan = Math.max(Number(totalReportsCount.value || BASE_TOTAL_REPORTS), 1)
-  const hadirRecorded = arrivals.value.filter((r) => r.status === 'Hadir').length
-  const unitMasuk = baseArrivedCount.value + hadirRecorded
-  const unitMasukPersen = Math.min(100, Math.round((unitMasuk / totalLaporan) * 100))
+  const hadirRows = hadirUnitsList.value
+  const unitMasuk = hadirRows.length
+  const totalLaporan = Math.max(Number(totalReportsCount.value || 0), unitMasuk)
+  const unitMasukPersen =
+    totalLaporan > 0 ? Math.min(100, Math.round((unitMasuk / totalLaporan) * 100)) : 0
 
-  const nominalFromRows = arrivals.value
-    .filter((r) => r.status === 'Hadir')
-    .reduce((acc, r) => acc + Number(r.nominal || 0), 0)
-  const totalRupiah = baseArrivedCount.value * BASE_SAMPLE_NOMINAL + nominalFromRows
+  const totalRupiah = hadirRows.reduce((acc, r) => acc + Number(r.nominal || 0), 0)
   const rataRataRupiahPerUnit = unitMasuk > 0 ? Math.round(totalRupiah / unitMasuk) : 0
   const rupiahPersen = unitMasukPersen
 
-  const belumDatangBase = Math.max(totalLaporan - unitMasuk, 58)
+  const belumDatangBase = Math.max(0, totalLaporan - unitMasuk)
   const oviCount = oviReferenceList.value.length
-  const oviPersen = Math.min(100, Math.round((oviCount / belumDatangBase) * 100))
+  const oviPersen =
+    belumDatangBase > 0 ? Math.min(100, Math.round((oviCount / belumDatangBase) * 100)) : 0
 
   return {
     unitMasuk,
@@ -200,7 +220,7 @@ const horizontalBars = computed(() => [
     key: 'unit',
     label: '1. Unit Masuk',
     valueText: `${summary.value.unitMasuk}/${summary.value.totalLaporan} unit (${summary.value.unitMasukPersen}%)`,
-    percent: Math.max(10, summary.value.unitMasukPersen),
+    percent: summary.value.unitMasukPersen,
     gradientClass: 'from-emerald-500 via-teal-500 to-cyan-500',
     badgeClass: 'text-emerald-700 bg-emerald-50 border-emerald-200/80'
   },
@@ -208,7 +228,7 @@ const horizontalBars = computed(() => [
     key: 'rupiah',
     label: '2. Total Rupiah vs Kedatangan',
     valueText: `${formatRupiahCompact(summary.value.totalRupiah)} / ${summary.value.unitMasuk} unit`,
-    percent: Math.max(10, summary.value.rupiahPersen),
+    percent: summary.value.rupiahPersen,
     gradientClass: 'from-blue-600 via-indigo-500 to-sky-400',
     badgeClass: 'text-blue-700 bg-blue-50 border-blue-200/80'
   },
@@ -216,7 +236,7 @@ const horizontalBars = computed(() => [
     key: 'ovi',
     label: '3. OVI vs Belum Datang',
     valueText: `${summary.value.oviCount} OVI / ${summary.value.belumDatangBase} unit (${summary.value.oviPersen}%)`,
-    percent: Math.max(8, summary.value.oviPersen),
+    percent: summary.value.oviPersen,
     gradientClass: 'from-violet-600 via-purple-500 to-fuchsia-500',
     badgeClass: 'text-violet-700 bg-violet-50 border-violet-200/80'
   }
@@ -237,9 +257,9 @@ function openAddModal() {
 
 function openEditModal(item) {
   editingId.value = item.id
-  form.no_polisi = item.no_polisi || ''
-  form.nama_customer = item.nama_customer || ''
-  form.jasa = item.jasa || ''
+  form.no_polisi = String(item.no_polisi || '').toUpperCase()
+  form.nama_customer = String(item.nama_customer || '').toUpperCase()
+  form.jasa = String(item.jasa || '').toUpperCase()
   form.tanggal = String(item.tanggal || selectedDate.value).slice(0, 10)
   form.jam = item.jam || '09:00'
   form.nominal = Number(item.nominal || 0)
@@ -249,14 +269,19 @@ function openEditModal(item) {
 }
 
 function onPlateAutocomplete() {
-  const clean = form.no_polisi.replace(/\s+/g, '').toUpperCase()
+  form.no_polisi = String(form.no_polisi || '').toUpperCase()
+  const clean = form.no_polisi.replace(/\s+/g, '')
   if (!clean) return
   const matched = oviReferenceList.value.find(
     (item) => String(item.no_polisi || '').replace(/\s+/g, '').toUpperCase() === clean
   )
   if (matched) {
-    if (!form.nama_customer) form.nama_customer = matched.nama_customer || ''
-    if (!form.jasa) form.jasa = matched.jasa || ''
+    if (!form.nama_customer && matched.nama_customer) {
+      form.nama_customer = String(matched.nama_customer).toUpperCase()
+    }
+    if (!form.jasa && matched.jasa) {
+      form.jasa = String(matched.jasa).toUpperCase()
+    }
     if (!form.nominal && Number(matched.nominal) > 0) {
       form.nominal = Number(matched.nominal)
       nominalInputText.value = formatRupiah(form.nominal)
@@ -265,7 +290,11 @@ function onPlateAutocomplete() {
 }
 
 async function saveArrival() {
-  if (!form.no_polisi.trim()) {
+  form.no_polisi = String(form.no_polisi || '').trim().toUpperCase()
+  form.nama_customer = String(form.nama_customer || '').trim().toUpperCase()
+  form.jasa = String(form.jasa || '').trim().toUpperCase()
+
+  if (!form.no_polisi) {
     statusBanner.value = { text: 'No. Polisi wajib diisi.', type: 'error' }
     return
   }
@@ -278,13 +307,14 @@ async function saveArrival() {
         ? crypto.randomUUID()
         : `arr-${Date.now()}`),
     id_profile: profile?.id || null,
-    no_polisi: form.no_polisi.trim().toUpperCase(),
-    nama_customer: form.nama_customer.trim() || 'Pelanggan Umum',
-    jasa: form.jasa.trim() || 'Servis Berkala / OVI',
+    no_polisi: form.no_polisi,
+    nama_customer: form.nama_customer || 'PELANGGAN UMUM',
+    jasa: form.jasa || 'SERVIS BERKALA / OVI',
     tanggal: form.tanggal || selectedDate.value,
     jam: form.jam || '09:00',
     nominal: Number(form.nominal || 0),
-    status: form.status
+    status: form.status,
+    created_at: new Date().toISOString()
   }
 
   if (editingId.value) {
@@ -294,7 +324,7 @@ async function saveArrival() {
   } else {
     arrivals.value = [payload, ...arrivals.value]
   }
-  persistLocalArrivals(arrivals.value)
+  persistLocalArrivals(arrivals.value, profile)
 
   if (profile?.id) {
     try {
@@ -306,15 +336,16 @@ async function saveArrival() {
 
   isModalOpen.value = false
   statusBanner.value = {
-    text: `${payload.no_polisi} (${formatRupiah(payload.nominal)}) tersimpan.`,
+    text: `${payload.no_polisi} (${payload.nama_customer} · ${formatRupiah(payload.nominal)}) tersimpan.`,
     type: 'success'
   }
 }
 
 async function deleteArrival(item) {
   if (!window.confirm(`Hapus data ${item.no_polisi}?`)) return
+  const profile = getActiveProfile()
   arrivals.value = arrivals.value.filter((r) => String(r.id) !== String(item.id))
-  persistLocalArrivals(arrivals.value)
+  persistLocalArrivals(arrivals.value, profile)
 
   try {
     await supabase.from('ovi_arrivals').delete().eq('id', item.id)
@@ -323,7 +354,23 @@ async function deleteArrival(item) {
   }
 }
 
-onMounted(loadInitialData)
+watch(
+  () => props.totalReportsOverride,
+  () => {
+    loadInitialData()
+  }
+)
+
+onMounted(async () => {
+  await loadInitialData()
+  subscribeRealtime()
+})
+
+onBeforeUnmount(() => {
+  if (realtimeChannel) {
+    supabase.removeChannel(realtimeChannel)
+  }
+})
 </script>
 
 <template>
@@ -396,7 +443,7 @@ onMounted(loadInitialData)
         </div>
       </div>
 
-      <!-- 3. OVI (1 HARI AKTIF: 58 UNIT BELUM DATANG VS OVI) -->
+      <!-- 3. OVI -->
       <div class="bg-gradient-to-r from-white via-violet-50/50 to-purple-50/60 rounded-2xl border border-violet-200/80 px-3 py-2 flex items-center justify-between shadow-2xs">
         <div>
           <p class="text-[9px] font-extrabold uppercase tracking-wider bg-gradient-to-r from-violet-700 to-fuchsia-600 bg-clip-text text-transparent">
@@ -458,10 +505,10 @@ onMounted(loadInitialData)
           class="py-1.5 px-1 flex items-center justify-between gap-2 text-[10px]"
         >
           <div class="min-w-0">
-            <p class="font-extrabold text-slate-900 truncate">
+            <p class="font-extrabold text-slate-900 uppercase truncate">
               {{ item.no_polisi }} <span class="font-semibold text-slate-500">· {{ item.nama_customer }}</span>
             </p>
-            <p class="text-[9px] text-slate-400 truncate">{{ item.tanggal }} · {{ item.jasa }}</p>
+            <p class="text-[9px] text-slate-400 uppercase truncate">{{ item.tanggal }} · {{ item.jasa }}</p>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
             <span class="font-extrabold text-slate-900">{{ formatRupiah(item.nominal) }}</span>
@@ -542,8 +589,19 @@ onMounted(loadInitialData)
             <label class="text-[9px] font-bold text-slate-600 uppercase">Customer</label>
             <input
               v-model="form.nama_customer"
-              placeholder="Nama customer"
-              class="mt-0.5 w-full bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 text-[11px]"
+              @input="form.nama_customer = String(form.nama_customer || '').toUpperCase()"
+              placeholder="NAMA CUSTOMER"
+              class="mt-0.5 w-full bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 uppercase text-[11px]"
+            />
+          </div>
+
+          <div class="col-span-2">
+            <label class="text-[9px] font-bold text-slate-600 uppercase">Jasa / Keterangan</label>
+            <input
+              v-model="form.jasa"
+              @input="form.jasa = String(form.jasa || '').toUpperCase()"
+              placeholder="SERVIS BERKALA / OVI"
+              class="mt-0.5 w-full bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 uppercase text-[11px]"
             />
           </div>
 
