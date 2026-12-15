@@ -106,16 +106,22 @@ function checkSerang(profile) {
 
 function checkSunter(profile) {
   if (!profile) return false
-  const email = (profile.email || '').toLowerCase()
-  const nama = (profile.nama || '').toLowerCase()
-  const kota = (profile.kota || '').toLowerCase()
-  const username = (profile.username || '').toLowerCase()
-  return (
-    email.includes('sunter') ||
-    nama.includes('sunter') ||
-    kota.includes('sunter') ||
-    username.includes('sunter')
-  )
+  const combined = [
+    profile.email,
+    profile.nama,
+    profile.kota,
+    profile.username,
+    profile.cabang,
+    profile.branch,
+    profile.pt,
+    profile.company,
+    profile.role
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+
+  return combined.includes('sunter') || combined.includes('irsunter')
 }
 
 function getAutoAdvisorSerang(profile) {
@@ -575,7 +581,9 @@ async function save() {
               >
                 {{ f.namaMekanik }}
               </option>
-              <option v-for="(mk, idx) in sunterMechanics" :key="idx" :value="mk">{{ mk }}</option>
+              <option v-for="(mk, idx) in sunterMechanics" :key="idx" :value="mk">
+                {{ idx + 1 }}. {{ mk }}
+              </option>
             </select>
             <input
               v-else
@@ -743,14 +751,3 @@ async function save() {
     </div>
   </div>
 </template>
-```[cite: 4]
-
-### 2. Perintah Git untuk Commit & Push ke `origin/main`
-
-Setelah menempelkan kode ke `src/views/FormView.vue` dan menyimpannya (`Ctrl + S`), jalankan perintah berikut di PowerShell agar Vercel menjalankan *build* produksi otomatis:
-
-```powershell
-cd C:\Users\User\OneDrive\Documents\abah\digital-inspection-report-dki-raya
-git add src/views/FormView.vue
-git commit -m "feat: add 22 Sunter mechanics dropdown list in FormView"
-git push origin main
