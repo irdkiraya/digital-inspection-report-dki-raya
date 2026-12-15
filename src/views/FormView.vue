@@ -28,6 +28,31 @@ const sunterAdvisors = [
   { nama: 'Warim', hp: '0812-9620-0054' }
 ]
 
+const sunterMechanics = [
+  'YUDA SAPUTRA',
+  'RAIHAN FEBRIANSYAH',
+  'MUHAMAD NASHRULLAH',
+  'DZAKA AL ASYRAF',
+  'RIYAN SETIADI',
+  'ADITYA SETIAWAN',
+  'ABDI SURYA SAPUTRA YUNANTO',
+  'ANDRE RAMADHAN',
+  'ASEP SAPUTRA',
+  'IMAD ANSORULLAH',
+  'AHMAD IBRAHIM',
+  'CHAERUL RUSTAMAMY',
+  'FAHREZI REFKI ARYA',
+  'DIDI AGUNG LAKSONO',
+  'MOHAMAD ARIEL SEPTIANSYAH',
+  'MUHAMMAD REZA ARDIANSAH',
+  'RIZAL IBNU FATHIN',
+  'MAULA IBRAHIMOVIC',
+  'JAYNUDIN SIFA DILLAH',
+  'EKKI JULIANSYAH',
+  'FRANSISCO ASISI WAYAN ANGGIT S',
+  'AJI NUGROHO SENO (DMS)'
+]
+
 const activeProfile = ref(null)
 
 const loadActiveProfile = () => {
@@ -537,7 +562,28 @@ async function save() {
 
           <div class="space-y-1">
             <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">Mekanik <span class="text-rose-600">*</span></label>
-            <input v-model="f.namaMekanik" required placeholder="Nama mekanik" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition" />
+            <select
+              v-if="isCabangSunter"
+              v-model="f.namaMekanik"
+              required
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-600 transition"
+            >
+              <option value="" disabled>-- Pilih Mekanik Sunter --</option>
+              <option
+                v-if="f.namaMekanik && !sunterMechanics.includes(f.namaMekanik)"
+                :value="f.namaMekanik"
+              >
+                {{ f.namaMekanik }}
+              </option>
+              <option v-for="(mk, idx) in sunterMechanics" :key="idx" :value="mk">{{ mk }}</option>
+            </select>
+            <input
+              v-else
+              v-model="f.namaMekanik"
+              required
+              placeholder="Nama mekanik"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition"
+            />
           </div>
 
           <div v-if="!hidePhoneField" class="space-y-1">
@@ -697,3 +743,14 @@ async function save() {
     </div>
   </div>
 </template>
+```[cite: 4]
+
+### 2. Perintah Git untuk Commit & Push ke `origin/main`
+
+Setelah menempelkan kode ke `src/views/FormView.vue` dan menyimpannya (`Ctrl + S`), jalankan perintah berikut di PowerShell agar Vercel menjalankan *build* produksi otomatis:
+
+```powershell
+cd C:\Users\User\OneDrive\Documents\abah\digital-inspection-report-dki-raya
+git add src/views/FormView.vue
+git commit -m "feat: add 22 Sunter mechanics dropdown list in FormView"
+git push origin main
