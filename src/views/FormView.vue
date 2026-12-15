@@ -10,6 +10,30 @@ const MAX_ITEMS = 30
 let k = 0
 const row = (jasa = '', qty = 1, harga = 0) => ({ k: ++k, jasa, qty, harga })
 
+const SUNTER_BRANCH_INFO = {
+  namaCabang: 'Astra Daihatsu Sunter',
+  alamat: 'Jl. Yos Sudarso No 24 Sunter, Jakarta Utara, DKI Jakarta 14330',
+  noRekening: 'BCA Bengkel 093-302-8990'
+}
+
+const sunterAdvisors = [
+  { nama: 'Desnal', hp: '0856-5937-3427' },
+  { nama: 'Doni Romdoni', hp: '0899-8266-553' },
+  { nama: 'Handy Tri Suwardani', hp: '0813-8357-4234' },
+  { nama: 'Marten Basuki Rahmat', hp: '0822-1025-5858' },
+  { nama: 'Noval Setyawan', hp: '0821-1222-5480' },
+  { nama: 'Novrizal', hp: '0815-8771-482' },
+  { nama: 'Supriyadi', hp: '0813-8464-1366' },
+  { nama: 'Warim', hp: '0812-9620-0054' }
+]
+
+const oviPlans = [
+  'OVI - Servis Berkala Berikutnya',
+  'OVI - Penggantian Sparepart / Oli / Ban',
+  'OVI - Konfirmasi Estimasi & Booking Servis',
+  'OVI - Pengecekan Ulang Kondisi Kendaraan'
+]
+
 const activeProfile = ref(null)
 
 const loadActiveProfile = () => {
@@ -28,6 +52,14 @@ loadActiveProfile()
 const getActiveProfileId = () => {
   const profile = loadActiveProfile()
   return profile ? profile.id : null
+}
+
+function getTodayDateStr() {
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
 }
 
 function checkCitraRaya(profile) {
@@ -53,6 +85,20 @@ function checkSerang(profile) {
   )
 }
 
+function checkSunter(profile) {
+  if (!profile) return false
+  const email = (profile.email || '').toLowerCase()
+  const nama = (profile.nama || '').toLowerCase()
+  const kota = (profile.kota || '').toLowerCase()
+  const username = (profile.username || '').toLowerCase()
+  return (
+    email.includes('sunter') ||
+    nama.includes('sunter') ||
+    kota.includes('sunter') ||
+    username.includes('sunter')
+  )
+}
+
 function getAutoAdvisorSerang(profile) {
   if (!profile) return ''
   const email = (profile.email || '').toLowerCase()
@@ -70,6 +116,9 @@ function getAutoAdvisorSerang(profile) {
 
 const isCabangCitraRaya = computed(() => checkCitraRaya(activeProfile.value))
 const isCabangSerang = computed(() => checkSerang(activeProfile.value))
+const isCabangSunter = computed(() => checkSunter(activeProfile.value))
+
+const hidePhoneField = computed(() => isCabangSerang.value || isCabangSunter.value)
 
 const isSaSerang = computed(() => {
   if (!isCabangSerang.value) return false
@@ -79,6 +128,7 @@ const isSaSerang = computed(() => {
 const getDefaultAdvisor = () => {
   if (!activeProfile.value) return ''
   if (checkCitraRaya(activeProfile.value)) return ''
+  if (checkSunter(activeProfile.value)) return ''
   if (checkSerang(activeProfile.value)) {
     return getAutoAdvisorSerang(activeProfile.value)
   }
@@ -86,7 +136,7 @@ const getDefaultAdvisor = () => {
 }
 
 const blank = () => ({
-  tanggal: new Date().toISOString().slice(0, 10),
+  tanggal: getTodayDateStr(),
   nama: '',
   advisor: getDefaultAdvisor(),
   namaMekanik: '',
@@ -97,6 +147,8 @@ const blank = () => ({
 })
 
 const f = reactive(blank())
+const selectedOviPreset = ref('')
+const extraRencanaNote = ref('')
 const message = ref({ text: '', type: '' })
 const loading = ref(false)
 const photoList = ref([])
@@ -111,6 +163,25 @@ const serangAdvisors = [
   { nama: 'Firman Faturahman' },
   { nama: 'Ira Mutiara S.' }
 ]
+
+const selectedAdvisorHp = computed(() => {
+  const matchSunter = sunterAdvisors.find(
+    (a) => a.nama.toLowerCase() === String(f.advisor || '').trim().toLowerCase()
+  )
+  return matchSunter ? matchSunter.hp : ''
+})
+
+const applyOviPlan = () => {
+  const base = selectedOviPreset.value.trim()
+  const extra = extraRencanaNote.value.trim()
+  if (base && extra) {
+    f.rencana = `${base} — ${extra}`
+  } else if (base) {
+    f.rencana = base
+  } else if (extra) {
+    f.rencana = extra
+  }
+}
 
 const parseSavedPhotos = (fotoUrlField) => {
   if (!fotoUrlField) return []
@@ -216,15 +287,17 @@ function addItemRow() {
 }
 
 watch(() => props.initialData, (val) => {
+  selectedOviPreset.value = ''
+  extraRencanaNote.value = ''
   if (val) {
     f.id = val.id
-    f.tanggal = val.tanggal
-    f.nama = val.nama
+    f.tanggal = val.tanggal || getTodayDateStr()
+    f.nama = val.nama || ''
     f.advisor = val.advisor || getDefaultAdvisor()
     f.namaMekanik = val.namaMekanik || val.nama_mekanik || ''
-    f.telp = val.telp
-    f.polisi = val.polisi
-    f.rencana = val.rencana
+    f.telp = val.telp || ''
+    f.polisi = val.polisi || ''
+    f.rencana = val.rencana || ''
     f.items = val.items && val.items.length
       ? val.items.slice(0, MAX_ITEMS).map(i => row(i.jasa, i.qty, i.harga))
       : [row()]
@@ -243,6 +316,8 @@ watch(() => props.initialData, (val) => {
 
 const reset = () => {
   Object.assign(f, blank())
+  selectedOviPreset.value = ''
+  extraRencanaNote.value = ''
   photoList.value = []
   message.value = { text: '', type: '' }
 }
@@ -254,17 +329,36 @@ async function save() {
     f.advisor = getAutoAdvisorSerang(activeProfile.value)
   }
 
+  const todayStr = getTodayDateStr()
+  if (!f.tanggal || f.tanggal > todayStr) {
+    message.value = {
+      text: 'Tanggal tidak boleh lebih dari hari ini (input tanggal maju tidak diizinkan).',
+      type: 'error'
+    }
+    return
+  }
+
+  const telpValid = hidePhoneField.value ? true : Boolean(f.telp.trim())
+
   if (
     !f.tanggal ||
     !f.nama.trim() ||
     !f.advisor.trim() ||
     !f.namaMekanik.trim() ||
-    !f.telp.trim() ||
+    !telpValid ||
     !f.polisi.trim() ||
     !f.rencana.trim()
   ) {
     message.value = {
       text: 'Semua kolom bertanda bintang (*) wajib diisi.',
+      type: 'error'
+    }
+    return
+  }
+
+  if (!photoList.value.length) {
+    message.value = {
+      text: 'Foto kerusakan part wajib dilampirkan minimal 1 foto sebelum menyimpan.',
       type: 'error'
     }
     return
@@ -296,19 +390,17 @@ async function save() {
   loading.value = true
 
   const finalPhotoUrls = []
-  if (isCabangSerang.value && photoList.value.length > 0) {
-    for (const itemPhoto of photoList.value) {
-      if (itemPhoto.file) {
-        const uploadRes = await uploadInspectionPhoto(itemPhoto.file, profileId)
-        if (uploadRes.error) {
-          loading.value = false
-          message.value = { text: 'Gagal upload foto: ' + uploadRes.error, type: 'error' }
-          return
-        }
-        finalPhotoUrls.push(uploadRes.url)
-      } else if (itemPhoto.url) {
-        finalPhotoUrls.push(itemPhoto.url)
+  for (const itemPhoto of photoList.value) {
+    if (itemPhoto.file) {
+      const uploadRes = await uploadInspectionPhoto(itemPhoto.file, profileId)
+      if (uploadRes.error) {
+        loading.value = false
+        message.value = { text: 'Gagal upload foto: ' + uploadRes.error, type: 'error' }
+        return
       }
+      finalPhotoUrls.push(uploadRes.url)
+    } else if (itemPhoto.url) {
+      finalPhotoUrls.push(itemPhoto.url)
     }
   }
 
@@ -321,6 +413,8 @@ async function save() {
   const recordPayload = {
     ...f,
     nama_mekanik: f.namaMekanik.trim(),
+    advisor_hp: selectedAdvisorHp.value || null,
+    branch_info: isCabangSunter.value ? SUNTER_BRANCH_INFO : null,
     total: grandTotal.value,
     photos: finalPhotoUrls,
     foto_url: finalPhotoUrls.length ? JSON.stringify(finalPhotoUrls) : null,
@@ -350,7 +444,9 @@ async function save() {
         <h1 class="text-xs font-extrabold text-slate-900 tracking-tight">
           {{ initialData ? 'Edit Inspection Report' : 'Form Input Inspection' }}
         </h1>
-        <p class="text-[10px] text-slate-500">Lengkapi data kendaraan & rincian jasa</p>
+        <p class="text-[10px] text-slate-500">
+          {{ isCabangSunter ? `${SUNTER_BRANCH_INFO.namaCabang} • ${SUNTER_BRANCH_INFO.noRekening}` : 'Lengkapi data kendaraan & rincian jasa' }}
+        </p>
       </div>
       <div class="flex items-center gap-1.5">
         <button type="button" @click="reset" :disabled="loading" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-[11px] transition cursor-pointer">
@@ -376,7 +472,13 @@ async function save() {
           
           <div class="space-y-1">
             <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">Tanggal <span class="text-rose-600">*</span></label>
-            <input type="date" v-model="f.tanggal" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-600 transition" />
+            <input
+              type="date"
+              v-model="f.tanggal"
+              :max="getTodayDateStr()"
+              required
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-600 transition"
+            />
           </div>
 
           <div class="space-y-1">
@@ -401,6 +503,14 @@ async function save() {
               </select>
             </div>
 
+            <div v-else-if="isCabangSunter" class="space-y-1">
+              <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor <span class="text-rose-600">*</span></label>
+              <select v-model="f.advisor" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-600 transition">
+                <option value="" disabled>-- Pilih SA Sunter --</option>
+                <option v-for="(adv, idx) in sunterAdvisors" :key="idx" :value="adv.nama">{{ adv.nama }} ({{ adv.hp }})</option>
+              </select>
+            </div>
+
             <div v-else class="space-y-1">
               <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor <span class="text-rose-600">*</span></label>
               <input v-model="f.advisor" required placeholder="Nama SA" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition" />
@@ -412,7 +522,7 @@ async function save() {
             <input v-model="f.namaMekanik" required placeholder="Nama mekanik" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition" />
           </div>
 
-          <div class="space-y-1">
+          <div v-if="!hidePhoneField" class="space-y-1">
             <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">No. Telepon <span class="text-rose-600">*</span></label>
             <input type="tel" v-model="f.telp" required placeholder="08xxx" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition" />
           </div>
@@ -422,16 +532,39 @@ async function save() {
             <input v-model="f.polisi" required placeholder="B 1234 XYZ" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 uppercase placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition" />
           </div>
 
-          <div class="space-y-1 sm:col-span-2 lg:col-span-3">
-            <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">Rencana Penggantian <span class="text-rose-600">*</span></label>
-            <input v-model="f.rencana" required placeholder="Mis. 20 Nov 2026 / 5.000 km" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition" />
+          <div class="space-y-1.5 sm:col-span-2 lg:col-span-3">
+            <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">Rencana Kegiatan (OVI) <span class="text-rose-600">*</span></label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <select
+                v-model="selectedOviPreset"
+                @change="applyOviPlan"
+                class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-600 transition"
+              >
+                <option value="">-- Pilih Rencana Kegiatan OVI --</option>
+                <option v-for="(plan, idx) in oviPlans" :key="idx" :value="plan">{{ plan }}</option>
+              </select>
+              <input
+                v-model="extraRencanaNote"
+                @input="applyOviPlan"
+                placeholder="Tambah detail rencana kegiatan OVI..."
+                class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition"
+              />
+            </div>
+            <input
+              v-model="f.rencana"
+              required
+              placeholder="Rencana Penggantian / Kegiatan OVI (Mis. 20 Nov 2026 / 5.000 km)"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition"
+            />
           </div>
 
         </div>
 
-        <div v-if="isCabangSerang" class="pt-2 border-t border-slate-100 space-y-2">
+        <div class="pt-2 border-t border-slate-100 space-y-2">
           <div class="flex items-center justify-between">
-            <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">Lampiran Foto Kerusakan (Opsional)</label>
+            <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">
+              Lampiran Foto Kerusakan Part <span class="text-rose-600">*</span>
+            </label>
             <span v-if="photoList.length" class="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-lg border border-blue-200">
               {{ photoList.length }} Foto
             </span>

@@ -3,18 +3,65 @@ import { ref, computed, watch } from 'vue'
 import { rp, fd, total, exportPdf, isCabangSerangProfile } from '../utils'
 import { fetchAdvisorsByProfile } from '../services/inspectionsServicesSupabase'
 import { findOviMappingForRecord, buildPdfOviFooterNote } from '../services/oviReportService'
+import { sunterAdvisorsData } from '../data'
 
 const props = defineProps({ item: Object })
 defineEmits(['close'])
 
 const oviMapping = ref(null)
 
-// Konfigurasi dinamis diskon & rekening untuk tampilan Detail Modal
-const isSerang = computed(() => isCabangSerangProfile())
-const diskonJasa = computed(() => (isSerang.value ? '10%' : '15%'))
-const noRekeningBca = computed(() => (isSerang.value ? '093.3022533' : '764.361.9999'))
+const activeProfileObj = computed(() => {
+  try {
+    return JSON.parse(localStorage.getItem('active_profile')) || {}
+  } catch {
+    return {}
+  }
+})
 
-// Catatan prioritas hanya muncul jika SA menginput OVI
+const isSunter = computed(() => {
+  const p = activeProfileObj.value
+  const email = (p.email || '').toLowerCase()
+  const nama = (p.nama || '').toLowerCase()
+  const kota = (p.kota || '').toLowerCase()
+  const username = (p.username || '').toLowerCase()
+  return (
+    Boolean(props.item?.branch_info?.namaCabang?.toLowerCase().includes('sunter')) ||
+    email.includes('sunter') ||
+    nama.includes('sunter') ||
+    kota.includes('sunter') ||
+    username.includes('sunter')
+  )
+})
+
+const isSerang = computed(() => !isSunter.value && isCabangSerangProfile())
+
+const diskonJasa = computed(() => (isSerang.value || isSunter.value ? '10%' : '15%'))
+
+const noRekeningBca = computed(() => {
+  if (isSunter.value) return '093-302-8990'
+  if (isSerang.value) return '093.3022533'
+  return '764.361.9999'
+})
+
+const branchLabel = computed(() => {
+  if (isSunter.value) {
+    return 'Astra Daihatsu Sunter — Jl. Yos Sudarso No 24 Sunter, Jakarta Utara, DKI Jakarta 14330'
+  }
+  return ''
+})
+
+const resolvedAdvisorName = computed(() => {
+  return String(props.item?.advisor || '').trim() || '-'
+})
+
+const resolvedAdvisorHp = computed(() => {
+  if (props.item?.advisor_hp) return props.item.advisor_hp
+  const found = sunterAdvisorsData.find(
+    (a) => a.nama.toLowerCase() === resolvedAdvisorName.value.toLowerCase()
+  )
+  return found ? found.hp : ''
+})
+
 const oviPriorityNote = computed(() =>
   buildPdfOviFooterNote(props.item || {}, oviMapping.value)
 )
@@ -35,24 +82,38 @@ watch(
   { immediate: true }
 )
 
-// Fungsi handle export PDF dinamis berdasarkan profil cabang & data OVI
 async function handleExportPdf() {
-  let advisors = []
+  let advisors = [...sunterAdvisorsData]
   try {
     const profile = JSON.parse(localStorage.getItem('active_profile'))
     if (profile && profile.id) {
       const res = await fetchAdvisorsByProfile(profile.id)
-      advisors = res.data || []
+      if (Array.isArray(res.data) && res.data.length) {
+        advisors = [...res.data, ...sunterAdvisorsData]
+      }
     }
   } catch (err) {
     console.error('Gagal memuat data advisor untuk PDF:', err)
   }
 
-  const payloadForPdf = oviPriorityNote.value
-    ? { ...props.item, oviPriorityNote: oviPriorityNote.value, oviData: oviMapping.value }
-    : props.item
+  const enrichedItem = {
+    ...props.item,
+    advisor: resolvedAdvisorName.value,
+    advisor_hp: resolvedAdvisorHp.value,
+    advisorHp: resolvedAdvisorHp.value,
+    cabang_nama: isSunter.value ? 'Astra Daihatsu Sunter' : props.item?.cabang_nama,
+    cabang_alamat: isSunter.value
+      ? 'Jl. Yos Sudarso No 24 Sunter, Jakarta Utara, DKI Jakarta 14330'
+      : props.item?.cabang_alamat,
+    rekening_info: isSunter.value
+      ? 'BCA Bengkel 093-302-8990'
+      : `BCA An. PT. Astra International Tbk — No. Rekening: ${noRekeningBca.value}`,
+    ...(oviPriorityNote.value
+      ? { oviPriorityNote: oviPriorityNote.value, oviData: oviMapping.value }
+      : {})
+  }
 
-  exportPdf(payloadForPdf, advisors)
+  exportPdf(enrichedItem, advisors)
 }
 </script>
 
@@ -70,7 +131,7 @@ async function handleExportPdf() {
             {{ item.id }}
           </span>
         </div>
-        <button @click="$emit('close')" class="w-8 h-8 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 flex items-center justify-center transition shadow-2xs">
+        <button type="button" @click="$emit('close')" class="w-8 h-8 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 flex items-center justify-center transition shadow-2xs cursor-pointer">
           <i class="fa-solid fa-xmark text-xs"></i>
         </button>
       </div>
@@ -90,13 +151,16 @@ async function handleExportPdf() {
           </div>
           <div class="space-y-0.5">
             <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Service Advisor</p>
-            <p class="text-xs font-semibold text-slate-800">{{ item.advisor || '-' }}</p>
+            <p class="text-xs font-semibold text-slate-800">
+              {{ resolvedAdvisorName }}
+              <span v-if="resolvedAdvisorHp" class="text-slate-500 font-medium">({{ resolvedAdvisorHp }})</span>
+            </p>
           </div>
           <div class="space-y-0.5">
             <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Nama Mekanik</p>
-            <p class="text-xs font-semibold text-slate-800">{{ item.namaMekanik || '-' }}</p>
+            <p class="text-xs font-semibold text-slate-800">{{ item.namaMekanik || item.nama_mekanik || '-' }}</p>
           </div>
-          <div class="space-y-0.5">
+          <div v-if="!isSunter && !isSerang" class="space-y-0.5">
             <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Nomor Telepon</p>
             <p class="text-xs font-semibold text-slate-800">{{ item.telp || '-' }}</p>
           </div>
@@ -106,9 +170,13 @@ async function handleExportPdf() {
               {{ item.polisi }}
             </p>
           </div>
-          <div class="space-y-0.5">
-            <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Rencana Penggantian</p>
+          <div class="space-y-0.5 sm:col-span-2">
+            <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Rencana Kegiatan / Penggantian</p>
             <p class="text-xs font-semibold text-slate-800">{{ item.rencana || '-' }}</p>
+          </div>
+          <div v-if="branchLabel" class="space-y-0.5 sm:col-span-2 pt-2 border-t border-slate-200/80">
+            <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Cabang & Alamat</p>
+            <p class="text-xs font-semibold text-slate-800">{{ branchLabel }}</p>
           </div>
         </div>
 
@@ -146,7 +214,12 @@ async function handleExportPdf() {
           <i class="fa-regular fa-lightbulb shrink-0 text-amber-600 text-sm mt-0.5"></i>
           <div class="space-y-1">
             <p>Bawa kembali form ini & lakukan booking H-2 untuk mendapatkan diskon jasa <strong>{{ diskonJasa }}</strong>.</p>
-            <p class="text-[11px] text-amber-800">Rekening BCA An. PT. Astra International Tbk — No. Rekening: <strong>{{ noRekeningBca }}</strong></p>
+            <p v-if="isSunter" class="text-[11px] text-amber-800">
+              Rekening: <strong>BCA Bengkel 093-302-8990</strong> (An. PT. Astra International Tbk)
+            </p>
+            <p v-else class="text-[11px] text-amber-800">
+              Rekening BCA An. PT. Astra International Tbk — No. Rekening: <strong>{{ noRekeningBca }}</strong>
+            </p>
             <p v-if="oviPriorityNote" class="text-[11px] font-semibold text-amber-950 pt-1 border-t border-amber-200/80">
               {{ oviPriorityNote }}
             </p>
@@ -157,10 +230,10 @@ async function handleExportPdf() {
 
       <!-- MODAL FOOTER ACTION -->
       <div class="px-6 py-4 border-t border-slate-200 bg-slate-100/80 flex items-center justify-between">
-        <button @click="$emit('close')" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl font-bold text-xs transition shadow-2xs">
+        <button type="button" @click="$emit('close')" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl font-bold text-xs transition shadow-2xs cursor-pointer">
           Tutup
         </button>
-        <button @click="handleExportPdf" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs transition shadow-sm shadow-blue-200 flex items-center gap-2">
+        <button type="button" @click="handleExportPdf" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs transition shadow-sm shadow-blue-200 flex items-center gap-2 cursor-pointer">
           <i class="fa-solid fa-file-pdf text-xs"></i>
           <span>Export PDF</span>
         </button>
