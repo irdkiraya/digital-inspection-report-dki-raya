@@ -81,59 +81,96 @@ function getTodayDateStr() {
   return `${year}-${month}-${day}`
 }
 
-function checkCitraRaya(profile) {
-  if (!profile) return false
-  const nama = (profile.nama || '').toLowerCase()
-  const kota = (profile.kota || '').toLowerCase()
-  const email = (profile.email || '').toLowerCase()
-  return nama.includes('citra raya') || kota.includes('citra raya') || email.includes('citraraya')
-}
-
-function checkSerang(profile) {
-  if (!profile) return false
-  const email = (profile.email || '').toLowerCase()
-  const nama = (profile.nama || '').toLowerCase()
-  const kota = (profile.kota || '').toLowerCase()
-  const username = (profile.username || '').toLowerCase()
-  return (
-    email.includes('irserang') ||
-    email.includes('serang') ||
-    nama.includes('serang') ||
-    kota.includes('serang') ||
-    username.includes('serang')
-  )
-}
-
-function checkSunter(profile) {
-  if (!profile) return false
-  const combined = [
-    profile.email,
+function getProfileText(profile) {
+  if (!profile) return ''
+  return [
+    profile.role,
+    profile.jabatan,
+    profile.level,
+    profile.tipe,
+    profile.type,
     profile.nama,
-    profile.kota,
+    profile.email,
     profile.username,
+    profile.kota,
     profile.cabang,
     profile.branch,
     profile.pt,
-    profile.company,
-    profile.role
+    profile.company
   ]
     .filter(Boolean)
     .join(' ')
     .toLowerCase()
+}
 
-  return combined.includes('sunter') || combined.includes('irsunter')
+function checkRoleSa(profile) {
+  if (!profile) return false
+  const roleOnly = [profile.role, profile.jabatan, profile.level, profile.tipe, profile.type]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+    .trim()
+
+  if (
+    /\bsa\b/.test(roleOnly) ||
+    roleOnly.includes('service advisor') ||
+    roleOnly.includes('advisor')
+  ) {
+    return true
+  }
+
+  const fullText = getProfileText(profile)
+  return (
+    /\bsa\b/.test(fullText) ||
+    fullText.includes('service advisor') ||
+    fullText.includes('firman') ||
+    fullText.includes('saira') ||
+    fullText.includes('ira mutiara')
+  )
+}
+
+function checkRoleMekanik(profile) {
+  if (!profile) return false
+  const roleOnly = [profile.role, profile.jabatan, profile.level, profile.tipe, profile.type]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+    .trim()
+
+  if (roleOnly.includes('mekanik')) {
+    return true
+  }
+
+  const fullText = getProfileText(profile)
+  return fullText.includes('mekanik') && !checkRoleSa(profile)
+}
+
+function checkCitraRaya(profile) {
+  if (!profile) return false
+  const text = getProfileText(profile)
+  return text.includes('citra raya') || text.includes('citraraya')
+}
+
+function checkSerang(profile) {
+  if (!profile) return false
+  const text = getProfileText(profile)
+  return text.includes('irserang') || text.includes('serang')
+}
+
+function checkSunter(profile) {
+  if (!profile) return false
+  const text = getProfileText(profile)
+  return text.includes('sunter') || text.includes('irsunter')
 }
 
 function getAutoAdvisorSerang(profile) {
   if (!profile) return ''
-  const email = (profile.email || '').toLowerCase()
-  const nama = (profile.nama || '').toLowerCase()
-  const username = (profile.username || '').toLowerCase()
+  const text = getProfileText(profile)
 
-  if (email.includes('firman') || nama.includes('firman') || username.includes('firman')) {
+  if (text.includes('firman')) {
     return 'Firman Faturahman'
   }
-  if (email.includes('saira') || email.includes('ira') || nama.includes('saira') || nama.includes('ira') || username.includes('saira')) {
+  if (text.includes('saira') || text.includes('ira mutiara') || /\bira\b/.test(text)) {
     return 'Ira Mutiara S.'
   }
   return ''
@@ -142,8 +179,17 @@ function getAutoAdvisorSerang(profile) {
 const isCabangCitraRaya = computed(() => checkCitraRaya(activeProfile.value))
 const isCabangSerang = computed(() => checkSerang(activeProfile.value))
 const isCabangSunter = computed(() => checkSunter(activeProfile.value))
+const isRoleSa = computed(() => checkRoleSa(activeProfile.value))
+const isRoleMekanik = computed(() => checkRoleMekanik(activeProfile.value))
 
-const hidePhoneField = computed(() => isCabangSerang.value || isCabangSunter.value)
+// Berlaku untuk semua cabang (Sunter, Serang, dll.):
+// - User SA: kolom No. HP ditampilkan & wajib diisi (mandatory)
+// - User Mekanik: kolom No. HP tidak ditampilkan
+const showPhoneField = computed(() => {
+  if (isRoleSa.value) return true
+  if (isRoleMekanik.value) return false
+  return !(isCabangSunter.value || isCabangSerang.value)
+})
 
 const isSaSerang = computed(() => {
   if (!isCabangSerang.value) return false
@@ -152,11 +198,15 @@ const isSaSerang = computed(() => {
 
 const getDefaultAdvisor = () => {
   if (!activeProfile.value) return ''
+  if (checkSerang(activeProfile.value)) {
+    const autoSerang = getAutoAdvisorSerang(activeProfile.value)
+    if (autoSerang) return autoSerang
+  }
+  if (checkRoleSa(activeProfile.value)) {
+    return activeProfile.value.nama || ''
+  }
   if (checkCitraRaya(activeProfile.value)) return ''
   if (checkSunter(activeProfile.value)) return ''
-  if (checkSerang(activeProfile.value)) {
-    return getAutoAdvisorSerang(activeProfile.value)
-  }
   return activeProfile.value.nama || ''
 }
 
@@ -382,7 +432,7 @@ async function save() {
     return
   }
 
-  const telpValid = hidePhoneField.value ? true : Boolean(f.telp.trim())
+  const telpValid = showPhoneField.value ? Boolean(f.telp.trim()) : true
   const hasEmptyRencana = rencanaList.value.some((r) => !String(r || '').trim())
 
   if (
@@ -396,7 +446,9 @@ async function save() {
     hasEmptyRencana
   ) {
     message.value = {
-      text: 'Semua kolom bertanda bintang (*) wajib diisi.',
+      text: showPhoneField.value
+        ? 'Semua kolom bertanda bintang (*) termasuk No. HP wajib diisi.'
+        : 'Semua kolom bertanda bintang (*) wajib diisi.',
       type: 'error'
     }
     return
@@ -594,9 +646,15 @@ async function save() {
             />
           </div>
 
-          <div v-if="!hidePhoneField" class="space-y-1">
-            <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">No. Telepon <span class="text-rose-600">*</span></label>
-            <input type="tel" v-model="f.telp" required placeholder="08xxx" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition" />
+          <div v-if="showPhoneField" class="space-y-1">
+            <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">No. HP <span class="text-rose-600">*</span></label>
+            <input
+              type="tel"
+              v-model="f.telp"
+              required
+              placeholder="08xxx"
+              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 transition"
+            />
           </div>
 
           <div class="space-y-1">
