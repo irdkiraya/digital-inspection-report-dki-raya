@@ -9,6 +9,13 @@ const password = ref('')
 const loading = ref(false)
 const errMsg = ref('')
 
+const CITRA_RAYA_LEGACY_EMAIL = 'citraraya@daihatsu.co.id'
+const CITRA_RAYA_TEAM_EMAILS = [
+  CITRA_RAYA_LEGACY_EMAIL,
+  'sa@citraraya.com',
+  'mekanik@citraraya.com'
+]
+
 async function syncSerangTeamIds(profile) {
   try {
     const userEmail = (profile?.email || '').toLowerCase()
@@ -25,6 +32,35 @@ async function syncSerangTeamIds(profile) {
     }
   } catch (e) {
     console.error('Gagal sync serang team ids:', e)
+  }
+}
+
+async function syncCitraRayaMigrationIds(profile) {
+  try {
+    const userEmail = (profile?.email || '').toLowerCase()
+    if (CITRA_RAYA_TEAM_EMAILS.includes(userEmail)) {
+      const { data } = await supabase
+        .from('profile')
+        .select('id, email')
+        .in('email', CITRA_RAYA_TEAM_EMAILS)
+
+      if (data && data.length) {
+        const allIds = Array.from(new Set(data.map(p => p.id).filter(Boolean)))
+        localStorage.setItem('citra_raya_team_ids', JSON.stringify(allIds))
+
+        const legacyRow = data.find(
+          p => (p.email || '').toLowerCase() === CITRA_RAYA_LEGACY_EMAIL
+        )
+        if (legacyRow?.id) {
+          localStorage.setItem('citra_raya_legacy_id', String(legacyRow.id))
+        }
+      }
+    } else {
+      localStorage.removeItem('citra_raya_team_ids')
+      localStorage.removeItem('citra_raya_legacy_id')
+    }
+  } catch (e) {
+    console.error('Gagal sync citra raya migration ids:', e)
   }
 }
 
@@ -51,18 +87,22 @@ async function handleLogin() {
       errMsg.value = 'Email atau password salah.'
     } else {
       const profile = data[0]
-      
+
       const safeProfile = {
         id: profile.id || '',
         nama: profile.nama || 'Pengguna',
         email: profile.email || '',
         role: profile.role || 'sa',
+        cabang: profile.cabang || 'Citra Raya',
         kota: profile.kota || '',
         alamat: profile.alamat || ''
       }
-      
+
       localStorage.setItem('active_profile', JSON.stringify(safeProfile))
-      await syncSerangTeamIds(safeProfile)
+      await Promise.all([
+        syncSerangTeamIds(safeProfile),
+        syncCitraRayaMigrationIds(safeProfile)
+      ])
       emit('loginSuccess', safeProfile)
     }
   } catch (err) {
@@ -82,7 +122,7 @@ async function handleLogin() {
 
     <!-- Card Login Presisi -->
     <div class="relative z-10 bg-white/95 backdrop-blur-xl rounded-[28px] border border-white shadow-[0_20px_50px_rgba(8,112,184,0.12)] w-full max-w-[360px] p-6 sm:p-7 flex flex-col justify-between space-y-5">
-      
+
       <!-- Brand Header -->
       <div class="text-center space-y-2">
         <div class="w-12 h-12 bg-gradient-to-tr from-sky-600 to-indigo-600 rounded-2xl flex items-center justify-center mx-auto shadow-lg shadow-sky-500/30">
@@ -100,10 +140,10 @@ async function handleLogin() {
           <label class="text-[10px] font-bold text-slate-600 uppercase tracking-wider ml-1">Email Cabang / Role</label>
           <div class="relative">
             <i class="fa-regular fa-envelope absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-            <input 
-              type="email" 
-              v-model="email" 
-              placeholder="nama@cabang.com" 
+            <input
+              type="email"
+              v-model="email"
+              placeholder="nama@cabang.com"
               class="w-full bg-slate-50/80 border border-slate-200 rounded-2xl pl-9 pr-3.5 py-2.5 text-xs font-medium text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-sky-600 focus:ring-4 focus:ring-sky-500/10 transition"
             />
           </div>
@@ -113,10 +153,10 @@ async function handleLogin() {
           <label class="text-[10px] font-bold text-slate-600 uppercase tracking-wider ml-1">Password</label>
           <div class="relative">
             <i class="fa-solid fa-lock absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-            <input 
-              type="password" 
-              v-model="password" 
-              placeholder="••••••••" 
+            <input
+              type="password"
+              v-model="password"
+              placeholder="••••••••"
               class="w-full bg-slate-50/80 border border-slate-200 rounded-2xl pl-9 pr-3.5 py-2.5 text-xs font-medium text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-sky-600 focus:ring-4 focus:ring-sky-500/10 transition"
             />
           </div>
@@ -127,8 +167,8 @@ async function handleLogin() {
           <span>{{ errMsg }}</span>
         </div>
 
-        <button 
-          type="submit" 
+        <button
+          type="submit"
           :disabled="loading"
           class="w-full py-3 bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 hover:from-sky-700 hover:to-indigo-700 active:scale-[0.99] text-white rounded-2xl font-bold text-xs tracking-wide transition-all shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer mt-1"
         >
