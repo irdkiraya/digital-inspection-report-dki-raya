@@ -64,6 +64,27 @@ function isCitraRayaProfile(profile = getActiveProfile()) {
   return text.includes('citra raya') || text.includes('citraraya')
 }
 
+// Gabungan langsung tanpa perlu file terpisah src/utils/citraRayaTeam.js
+function getEffectiveProfileIds(profile = getActiveProfile()) {
+  const ids = new Set()
+  if (profile?.id) ids.add(String(profile.id))
+
+  if (isCitraRayaProfile(profile)) {
+    try {
+      const teamIds = JSON.parse(localStorage.getItem('citra_raya_team_ids') || '[]')
+      if (Array.isArray(teamIds)) {
+        teamIds.filter(Boolean).forEach((id) => ids.add(String(id)))
+      }
+    } catch {
+      // abaikan jika JSON tidak valid
+    }
+    const legacyId = localStorage.getItem('citra_raya_legacy_id')
+    if (legacyId) ids.add(String(legacyId))
+  }
+
+  return Array.from(ids)
+}
+
 function getStorageKey(profile = getActiveProfile()) {
   const keyPart = profile?.id || profile?.cabang || profile?.branch || profile?.email || 'default'
   return `ovi_arrivals_${String(keyPart).toLowerCase().trim()}`
@@ -108,30 +129,53 @@ function persistLocalArrivals(list, profile = getActiveProfile()) {
 }
 
 function readLocalArrivals(profile = getActiveProfile()) {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(getStorageKey(profile)) || '[]')
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
+  const effectiveIds = getEffectiveProfileIds(profile)
+  const map = new Map()
+
+  const pushList = (list) => {
+    if (!Array.isArray(list)) return
+    for (const item of list) {
+      if (item?.id) map.set(String(item.id), item)
+    }
   }
+
+  try {
+    pushList(JSON.parse(localStorage.getItem(getStorageKey(profile)) || '[]'))
+    for (const id of effectiveIds) {
+      const key = `ovi_arrivals_${String(id).toLowerCase().trim()}`
+      pushList(JSON.parse(localStorage.getItem(key) || '[]'))
+    }
+  } catch {
+    // abaikan jika JSON tidak valid
+  }
+
+  return Array.from(map.values())
 }
 
 function readLocalOviReferences(profile = getActiveProfile()) {
-  const merged = []
-  const profileId = profile?.id ? String(profile.id) : ''
+  const effectiveIds = getEffectiveProfileIds(profile)
+  const map = new Map()
+
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i)
-      if (key && key.startsWith('ovi_remappings_')) {
-        if (profileId && !key.endsWith(`_${profileId}`)) continue
-        const list = JSON.parse(localStorage.getItem(key) || '[]')
-        if (Array.isArray(list)) merged.push(...list)
+      if (!key || !key.startsWith('ovi_remappings_')) continue
+      if (effectiveIds.length > 0 && !effectiveIds.some((id) => key.endsWith(`_${id}`))) {
+        continue
+      }
+      const list = JSON.parse(localStorage.getItem(key) || '[]')
+      if (Array.isArray(list)) {
+        for (const item of list) {
+          const itemKey = item?.id ? String(item.id) : normalizePlate(item?.no_polisi || item?.polisi)
+          if (itemKey) map.set(itemKey, item)
+        }
       }
     }
   } catch (err) {
     console.warn('Gagal membaca referensi OVI:', err)
   }
-  return merged
+
+  return Array.from(map.values())
 }
 
 function getOviDueDate(oviItem) {
@@ -149,7 +193,8 @@ function isOviResolved(oviItem) {
   if (!plate) return false
   return arrivals.value.some((arr) => {
     const samePlate = normalizePlate(arr.no_polisi) === plate
-    const sameRefId = oviItem?.id && arr.ovi_source_id && String(arr.ovi_source_id) === String(oviItem.id)
+    const sameRefId =
+      oviItem?.id && arr.ovi_source_id && String(arr.ovi_source_id) === String(oviItem.id)
     const activeStatus = ['Hadir', 'Pengerjaan di Luar', 'Others (Input Manual)'].includes(arr.status)
     return activeStatus && (samePlate || sameRefId)
   })
@@ -176,6 +221,7 @@ const resolvedDueOviCount = computed(() => {
 async function loadInitialData() {
   const profile = getActiveProfile()
   const isCitra = isCitraRayaProfile(profile)
+  const effectiveIds = getEffectiveProfileIds(profile)
   const localArrivals = readLocalArrivals(profile)
   oviReferenceList.value = readLocalOviReferences(profile)
 
@@ -183,12 +229,12 @@ async function loadInitialData() {
 
   if (props.totalReportsOverride !== null && Number(props.totalReportsOverride) > 0) {
     totalReportsCount.value = Math.max(defaultReports, Number(props.totalReportsOverride))
-  } else if (profile?.id) {
+  } else if (effectiveIds.length > 0) {
     try {
       const { count, error } = await supabase
         .from('inspeksi')
         .select('id', { count: 'exact', head: true })
-        .eq('id_profile', profile.id)
+        .in('id_profile', effectiveIds)
       if (!error && typeof count === 'number') {
         totalReportsCount.value = Math.max(defaultReports, count)
       } else {
@@ -202,12 +248,12 @@ async function loadInitialData() {
   }
 
   let remoteArrivals = []
-  if (profile?.id) {
+  if (effectiveIds.length > 0) {
     try {
       const { data, error } = await supabase
         .from('ovi_arrivals')
         .select('*')
-        .eq('id_profile', profile.id)
+        .in('id_profile', effectiveIds)
         .order('created_at', { ascending: false })
 
       if (!error && Array.isArray(data)) {
@@ -232,16 +278,22 @@ function subscribeRealtime() {
     realtimeChannel = null
   }
   const profile = getActiveProfile()
-  const filterStr = profile?.id ? `id_profile=eq.${profile.id}` : undefined
+  const effectiveIds = getEffectiveProfileIds(profile)
+  const channelName = `ovi-arrivals-${profile?.id || 'global'}`
 
   try {
     realtimeChannel = supabase
-      .channel(`ovi-arrivals-${profile?.id || 'global'}`)
+      .channel(channelName)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'ovi_arrivals', filter: filterStr },
-        () => {
-          loadInitialData()
+        { event: '*', schema: 'public', table: 'ovi_arrivals' },
+        (payload) => {
+          const changedProfileId = String(
+            payload?.new?.id_profile || payload?.old?.id_profile || ''
+          )
+          if (!effectiveIds.length || !changedProfileId || effectiveIds.includes(changedProfileId)) {
+            loadInitialData()
+          }
         }
       )
       .subscribe()
@@ -407,6 +459,14 @@ async function saveArrival() {
 
   if (!form.no_polisi) {
     statusBanner.value = { text: 'No. Polisi wajib diisi.', type: 'error' }
+    return
+  }
+
+  if (form.sumber_ovi === 'Others (Input Manual)' && !form.catatan_manual) {
+    statusBanner.value = {
+      text: 'Catatan / Keterangan Manual SA wajib diisi untuk pilihan Others.',
+      type: 'error'
+    }
     return
   }
 
