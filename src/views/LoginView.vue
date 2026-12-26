@@ -25,9 +25,9 @@ const CITRA_RAYA_TEAM_EMAILS = [
 ]
 
 const OTP_RECIPIENT_MAP = {
-  'mekanik@citraraya.com': 'fian.aldyrahardjo@dso.astra.co.id',
-  'sa@citraraya.com': 'fatha.arighi@dso.astra.co.id',
-  'sa@citrarya.com': 'fatha.arighi@dso.astra.co.id'
+  'mekanik@citraraya.com': 'zukojatmikov@gmail.com',
+  'sa@citraraya.com': 'zukojatmikov@gmail.com',
+  'sa@citrarya.com': 'zukojatmikov@gmail.com'
 }
 
 function getOtpRecipientForLoginEmail(loginEmail) {
@@ -45,7 +45,6 @@ function createSixDigitOtp() {
 }
 
 async function dispatchOtpEmail(recipientEmail, code, loginUserEmail) {
-  // Prioritas: panggil Supabase Edge Function 'send-login-otp' bila sudah tersedia
   try {
     const { data, error } = await supabase.functions.invoke('send-login-otp', {
       body: {
@@ -274,7 +273,6 @@ function cancelOtpStep() {
         </div>
       </div>
 
-      <!-- Tahap 1: Form Login Email & Password -->
       <form v-if="!otpStep" @submit.prevent="handleLogin" class="space-y-3.5">
         <div class="space-y-1">
           <label class="text-[10px] font-bold text-slate-600 uppercase tracking-wider ml-1">Email Cabang / Role</label>
@@ -317,7 +315,6 @@ function cancelOtpStep() {
         </button>
       </form>
 
-      <!-- Tahap 2: Verifikasi Kode OTP Email -->
       <form v-else @submit.prevent="handleVerifyOtp" class="space-y-3.5">
         <div class="p-2.5 bg-sky-50 border border-sky-200/80 text-sky-900 text-[11px] rounded-xl font-medium space-y-1">
           <p class="font-bold">Verifikasi OTP Citra Raya</p>
