@@ -12,7 +12,6 @@ const otpTargetEmail = ref('')
 const otpExpiresAt = ref(0)
 const loading = ref(false)
 const errMsg = ref('')
-const infoMsg = ref('')
 const pendingProfile = ref(null)
 
 const OTP_SENDER_NAME = 'IR Digitalisasi'
@@ -75,7 +74,6 @@ async function dispatchOtpEmail(recipientEmail, code, loginUserEmail) {
 
 async function sendOtpForPendingLogin() {
   errMsg.value = ''
-  infoMsg.value = ''
   const target = otpTargetEmail.value || getOtpRecipientForLoginEmail(pendingProfile.value?.email)
   if (!target) return
 
@@ -96,10 +94,8 @@ async function sendOtpForPendingLogin() {
   sessionStorage.setItem('pending_citra_raya_otp', JSON.stringify(otpRecord))
 
   const result = await dispatchOtpEmail(target, code, otpRecord.login_email)
-  if (result.sent) {
-    infoMsg.value = `Kode OTP 6 digit telah dikirim ke ${target} (berlaku 3 menit).`
-  } else {
-    errMsg.value = 'Kode OTP gagal dikirim ke email tujuan. Pastikan layanan email OTP sudah aktif.'
+  if (!result.sent) {
+    errMsg.value = 'Kode OTP gagal dikirim. Silakan coba kirim ulang.'
   }
 }
 
@@ -172,7 +168,6 @@ async function syncCitraRayaMigrationIds(profile) {
 
 async function handleLogin() {
   errMsg.value = ''
-  infoMsg.value = ''
 
   if (!email.value || !password.value) {
     errMsg.value = 'Email dan password wajib diisi.'
@@ -261,22 +256,21 @@ function cancelOtpStep() {
   otpStep.value = false
   otpCode.value = ''
   errMsg.value = ''
-  infoMsg.value = ''
   pendingProfile.value = null
   sessionStorage.removeItem('pending_citra_raya_otp')
 }
 </script>
 
 <template>
-  <div class="fixed inset-0 w-full h-[100dvh] bg-gradient-to-br from-slate-100 via-sky-50 to-blue-100 flex items-center justify-center p-4 font-sans overflow-hidden overscroll-none select-none">
-    <div class="absolute -top-24 -left-24 w-72 h-72 bg-sky-300/25 rounded-full blur-3xl pointer-events-none"></div>
-    <div class="absolute -bottom-24 -right-24 w-72 h-72 bg-indigo-300/25 rounded-full blur-3xl pointer-events-none"></div>
+  <div class="fixed inset-0 w-full h-[100dvh] bg-gradient-to-br from-slate-100 via-sky-50 to-indigo-100 flex items-center justify-center p-4 font-sans overflow-hidden overscroll-none select-none">
+    <div class="absolute -top-28 -left-28 w-80 h-80 bg-sky-400/20 rounded-full blur-3xl pointer-events-none"></div>
+    <div class="absolute -bottom-28 -right-28 w-80 h-80 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none"></div>
 
-    <div class="relative z-10 bg-white/95 backdrop-blur-xl rounded-[28px] border border-white shadow-[0_20px_50px_rgba(8,112,184,0.12)] w-full max-w-[360px] p-6 sm:p-7 flex flex-col justify-between space-y-5">
+    <div class="relative z-10 bg-white/90 backdrop-blur-2xl rounded-[32px] border border-white/90 shadow-[0_24px_60px_rgba(15,23,42,0.12)] w-full max-w-[368px] p-6 sm:p-7 flex flex-col justify-between space-y-6 transition-all duration-300">
 
-      <div class="text-center space-y-2">
-        <div class="w-12 h-12 bg-gradient-to-tr from-sky-600 to-indigo-600 rounded-2xl flex items-center justify-center mx-auto shadow-lg shadow-sky-500/30">
-          <i class="fa-solid fa-car-side text-lg text-white"></i>
+      <div class="text-center space-y-2.5">
+        <div class="w-14 h-14 bg-gradient-to-tr from-sky-600 via-blue-600 to-indigo-600 rounded-2xl flex items-center justify-center mx-auto shadow-lg shadow-blue-600/30 ring-4 ring-sky-500/10">
+          <i class="fa-solid fa-car-side text-xl text-white"></i>
         </div>
         <div>
           <h1 class="text-base font-extrabold text-slate-900 tracking-tight">ASTRA DAIHATSU</h1>
@@ -293,7 +287,7 @@ function cancelOtpStep() {
               type="email"
               v-model="email"
               placeholder="nama@cabang.com"
-              class="w-full bg-slate-50/80 border border-slate-200 rounded-2xl pl-9 pr-3.5 py-2.5 text-xs font-medium text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-sky-600 focus:ring-4 focus:ring-sky-500/10 transition"
+              class="w-full bg-slate-50/90 border border-slate-200/90 rounded-2xl pl-9 pr-3.5 py-2.5 text-xs font-medium text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-sky-600 focus:ring-4 focus:ring-sky-500/10 transition"
             />
           </div>
         </div>
@@ -306,12 +300,12 @@ function cancelOtpStep() {
               type="password"
               v-model="password"
               placeholder="••••••••"
-              class="w-full bg-slate-50/80 border border-slate-200 rounded-2xl pl-9 pr-3.5 py-2.5 text-xs font-medium text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-sky-600 focus:ring-4 focus:ring-sky-500/10 transition"
+              class="w-full bg-slate-50/90 border border-slate-200/90 rounded-2xl pl-9 pr-3.5 py-2.5 text-xs font-medium text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-sky-600 focus:ring-4 focus:ring-sky-500/10 transition"
             />
           </div>
         </div>
 
-        <div v-if="errMsg" class="p-2.5 bg-rose-50 border border-rose-200/80 text-rose-700 text-[11px] rounded-xl font-semibold flex items-center gap-2">
+        <div v-if="errMsg" class="p-2.5 bg-rose-50/95 border border-rose-200/80 text-rose-700 text-[11px] rounded-2xl font-semibold flex items-center gap-2">
           <i class="fa-solid fa-circle-exclamation shrink-0"></i>
           <span>{{ errMsg }}</span>
         </div>
@@ -319,37 +313,33 @@ function cancelOtpStep() {
         <button
           type="submit"
           :disabled="loading"
-          class="w-full py-3 bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 hover:from-sky-700 hover:to-indigo-700 active:scale-[0.99] text-white rounded-2xl font-bold text-xs tracking-wide transition-all shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer mt-1"
+          class="w-full py-3 bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 hover:from-sky-700 hover:to-indigo-700 active:scale-[0.98] text-white rounded-2xl font-bold text-xs tracking-wide transition-all shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer mt-1"
         >
           <i v-if="loading" class="fa-solid fa-spinner animate-spin"></i>
           <span>{{ loading ? 'Memverifikasi...' : 'Masuk Aplikasi' }}</span>
         </button>
       </form>
 
-      <form v-else @submit.prevent="handleVerifyOtp" class="space-y-3.5">
-        <div class="p-2.5 bg-sky-50 border border-sky-200/80 text-sky-900 text-[11px] rounded-xl font-medium space-y-1">
-          <p class="font-bold">Verifikasi OTP Citra Raya</p>
-          <p class="text-[10px] text-sky-800 break-all">
-            Akun: <strong>{{ pendingProfile?.email }}</strong><br />
-            Pengirim: <strong>{{ OTP_SENDER_NAME }} &lt;{{ OTP_SENDER_EMAIL }}&gt;</strong><br />
-            Tujuan OTP: <strong>{{ otpTargetEmail }}</strong>
-          </p>
-          <p v-if="infoMsg" class="text-[10px] font-semibold text-emerald-700">{{ infoMsg }}</p>
+      <form v-else @submit.prevent="handleVerifyOtp" class="space-y-4">
+        <div class="space-y-2 text-center">
+          <label class="block text-[11px] font-extrabold text-slate-700 uppercase tracking-[0.14em]">
+            KODE OTP (6 DIGIT)
+          </label>
+          <div class="relative rounded-2xl bg-gradient-to-b from-slate-50 to-sky-50/60 p-1 border border-slate-200/90 focus-within:border-sky-600 focus-within:ring-4 focus-within:ring-sky-500/15 transition-all">
+            <input
+              type="text"
+              inputmode="numeric"
+              maxlength="6"
+              v-model="otpCode"
+              @input="otpCode = otpCode.replace(/\D/g, '').slice(0, 6)"
+              placeholder="••••••"
+              autofocus
+              class="w-full bg-white rounded-xl px-3.5 py-3 text-base font-extrabold tracking-[0.45em] text-center text-slate-900 placeholder-slate-300 focus:outline-none transition"
+            />
+          </div>
         </div>
 
-        <div class="space-y-1">
-          <label class="text-[10px] font-bold text-slate-600 uppercase tracking-wider ml-1">Kode OTP (6 Digit)</label>
-          <input
-            type="text"
-            inputmode="numeric"
-            maxlength="6"
-            v-model="otpCode"
-            placeholder="000000"
-            class="w-full bg-slate-50/80 border border-slate-200 rounded-2xl px-3.5 py-2.5 text-sm font-extrabold tracking-[0.35em] text-center text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-sky-600 focus:ring-4 focus:ring-sky-500/10 transition"
-          />
-        </div>
-
-        <div v-if="errMsg" class="p-2.5 bg-rose-50 border border-rose-200/80 text-rose-700 text-[11px] rounded-xl font-semibold flex items-center gap-2">
+        <div v-if="errMsg" class="p-2.5 bg-rose-50/95 border border-rose-200/80 text-rose-700 text-[11px] rounded-2xl font-semibold flex items-center gap-2">
           <i class="fa-solid fa-circle-exclamation shrink-0"></i>
           <span>{{ errMsg }}</span>
         </div>
@@ -357,24 +347,24 @@ function cancelOtpStep() {
         <button
           type="submit"
           :disabled="loading"
-          class="w-full py-3 bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 hover:from-sky-700 hover:to-indigo-700 active:scale-[0.99] text-white rounded-2xl font-bold text-xs tracking-wide transition-all shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+          class="w-full py-3 bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 hover:from-sky-700 hover:to-indigo-700 active:scale-[0.98] text-white rounded-2xl font-bold text-xs tracking-wide transition-all shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
         >
           <i v-if="loading" class="fa-solid fa-spinner animate-spin"></i>
           <span>{{ loading ? 'Memeriksa OTP...' : 'Verifikasi & Masuk' }}</span>
         </button>
 
-        <div class="flex items-center justify-between text-[10px] font-bold pt-0.5">
+        <div class="flex items-center justify-between text-[11px] font-bold pt-1 px-1">
           <button
             type="button"
             @click="sendOtpForPendingLogin"
-            class="text-sky-700 hover:underline cursor-pointer"
+            class="text-sky-700 hover:text-indigo-700 transition cursor-pointer"
           >
             Kirim Ulang OTP
           </button>
           <button
             type="button"
             @click="cancelOtpStep"
-            class="text-slate-500 hover:text-slate-700 cursor-pointer"
+            class="text-slate-500 hover:text-slate-800 transition cursor-pointer"
           >
             Batal / Ganti Akun
           </button>
