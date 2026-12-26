@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { supabase } from '../supabase'
 
 const emit = defineEmits(['loginSuccess'])
@@ -8,6 +8,7 @@ const email = ref('')
 const password = ref('')
 const otpCode = ref('')
 const otpStep = ref(false)
+const otpMode = ref('email') // 'email' | 'authenticator'
 const otpTargetEmail = ref('')
 const otpExpiresAt = ref(0)
 const loading = ref(false)
@@ -30,6 +31,8 @@ const OTP_RECIPIENT_MAP = {
   'sa@citraraya.com': 'zukojatmikov@gmail.com',
   'sa@citrarya.com': 'zukojatmikov@gmail.com'
 }
+
+const isAuthenticatorMode = computed(() => otpMode.value === 'authenticator')
 
 function getOtpRecipientForLoginEmail(loginEmail) {
   const normalized = String(loginEmail || '').trim().toLowerCase()
@@ -58,21 +61,16 @@ async function dispatchOtpEmail(recipientEmail, code, loginUserEmail) {
       }
     })
     if (!error && data?.sent !== false) {
-      return { sent: true, errorMessage: '' }
+      return { sent: true }
     }
-    return {
-      sent: false,
-      errorMessage: error?.message || data?.error || 'Layanan pengiriman email OTP belum aktif.'
-    }
-  } catch (e) {
-    return {
-      sent: false,
-      errorMessage: e?.message || 'Gagal menghubungi layanan pengiriman email OTP.'
-    }
+    return { sent: false }
+  } catch {
+    return { sent: false }
   }
 }
 
 async function sendOtpForPendingLogin() {
+  if (isAuthenticatorMode.value) return
   errMsg.value = ''
   const target = otpTargetEmail.value || getOtpRecipientForLoginEmail(pendingProfile.value?.email)
   if (!target) return
@@ -97,6 +95,19 @@ async function sendOtpForPendingLogin() {
   if (!result.sent) {
     errMsg.value = 'Kode OTP gagal dikirim. Silakan coba kirim ulang.'
   }
+}
+
+async function verifyAuthenticatorCode(loginEmail, token) {
+  const { data, error } = await supabase.functions.invoke('verify-totp', {
+    body: {
+      email: loginEmail,
+      token
+    }
+  })
+  if (error) {
+    throw new Error(error.message || 'Gagal menghubungi server verifikasi.')
+  }
+  return Boolean(data?.valid)
 }
 
 async function completeLoginWithProfile(profile) {
@@ -190,10 +201,18 @@ async function handleLogin() {
       errMsg.value = 'Email atau password salah.'
     } else {
       const profile = data[0]
-      const otpTarget = getOtpRecipientForLoginEmail(profile.email || email.value)
+      const loginEmail = String(profile.email || email.value).trim().toLowerCase()
+      const mfaType = String(profile.mfa_type || 'email').trim().toLowerCase()
+      const otpTarget = getOtpRecipientForLoginEmail(loginEmail)
 
-      if (otpTarget) {
+      if (mfaType === 'authenticator') {
         pendingProfile.value = profile
+        otpMode.value = 'authenticator'
+        otpCode.value = ''
+        otpStep.value = true
+      } else if (otpTarget) {
+        pendingProfile.value = profile
+        otpMode.value = 'email'
         otpTargetEmail.value = otpTarget
         otpStep.value = true
         await sendOtpForPendingLogin()
@@ -219,33 +238,42 @@ async function handleVerifyOtp() {
 
   loading.value = true
   try {
-    const raw = JSON.parse(sessionStorage.getItem('pending_citra_raya_otp') || 'null')
-    if (!raw || !raw.code) {
-      errMsg.value = 'Kode OTP tidak ditemukan. Klik Kirim Ulang OTP.'
-      return
-    }
-    if (raw.used) {
-      errMsg.value = 'Kode OTP sudah digunakan. Klik Kirim Ulang OTP.'
-      return
-    }
-    if (Date.now() > Number(raw.expires_at || 0)) {
-      errMsg.value = 'Kode OTP sudah kedaluwarsa. Klik Kirim Ulang OTP.'
-      return
-    }
-    if (cleanedCode !== String(raw.code)) {
-      errMsg.value = 'Kode OTP salah.'
-      return
-    }
+    if (isAuthenticatorMode.value) {
+      const loginEmail = String(pendingProfile.value?.email || '').trim().toLowerCase()
+      const isValid = await verifyAuthenticatorCode(loginEmail, cleanedCode)
+      if (!isValid) {
+        errMsg.value = 'Kode autentikator salah atau sudah berganti.'
+        return
+      }
+    } else {
+      const raw = JSON.parse(sessionStorage.getItem('pending_citra_raya_otp') || 'null')
+      if (!raw || !raw.code) {
+        errMsg.value = 'Kode OTP tidak ditemukan. Klik Kirim Ulang OTP.'
+        return
+      }
+      if (raw.used) {
+        errMsg.value = 'Kode OTP sudah digunakan. Klik Kirim Ulang OTP.'
+        return
+      }
+      if (Date.now() > Number(raw.expires_at || 0)) {
+        errMsg.value = 'Kode OTP sudah kedaluwarsa. Klik Kirim Ulang OTP.'
+        return
+      }
+      if (cleanedCode !== String(raw.code)) {
+        errMsg.value = 'Kode OTP salah.'
+        return
+      }
 
-    raw.used = true
-    sessionStorage.setItem('pending_citra_raya_otp', JSON.stringify(raw))
-    sessionStorage.removeItem('pending_citra_raya_otp')
+      raw.used = true
+      sessionStorage.setItem('pending_citra_raya_otp', JSON.stringify(raw))
+      sessionStorage.removeItem('pending_citra_raya_otp')
+    }
 
     const profileToComplete = pendingProfile.value
     otpStep.value = false
     await completeLoginWithProfile(profileToComplete)
   } catch (err) {
-    errMsg.value = 'Gagal memverifikasi kode OTP.'
+    errMsg.value = err?.message || 'Gagal memverifikasi kode OTP.'
     console.error(err)
   } finally {
     loading.value = false
@@ -254,6 +282,7 @@ async function handleVerifyOtp() {
 
 function cancelOtpStep() {
   otpStep.value = false
+  otpMode.value = 'email'
   otpCode.value = ''
   errMsg.value = ''
   pendingProfile.value = null
@@ -355,12 +384,15 @@ function cancelOtpStep() {
 
         <div class="flex items-center justify-between text-[11px] font-bold pt-1 px-1">
           <button
+            v-if="!isAuthenticatorMode"
             type="button"
             @click="sendOtpForPendingLogin"
             class="text-sky-700 hover:text-indigo-700 transition cursor-pointer"
           >
             Kirim Ulang OTP
           </button>
+          <span v-else class="text-slate-400"></span>
+
           <button
             type="button"
             @click="cancelOtpStep"
