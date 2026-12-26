@@ -10,7 +10,6 @@ const otpCode = ref('')
 const otpStep = ref(false)
 const otpTargetEmail = ref('')
 const otpExpiresAt = ref(0)
-const generatedOtpDebug = ref('') // hanya dipakai bila Edge Function belum aktif
 const loading = ref(false)
 const errMsg = ref('')
 const infoMsg = ref('')
@@ -60,22 +59,23 @@ async function dispatchOtpEmail(recipientEmail, code, loginUserEmail) {
       }
     })
     if (!error && data?.sent !== false) {
-      return { sentViaFunction: true, errorMessage: '' }
+      return { sent: true, errorMessage: '' }
     }
     return {
-      sentViaFunction: false,
-      errorMessage: error?.message || data?.error || ''
+      sent: false,
+      errorMessage: error?.message || data?.error || 'Layanan pengiriman email OTP belum aktif.'
     }
   } catch (e) {
     return {
-      sentViaFunction: false,
-      errorMessage: e?.message || ''
+      sent: false,
+      errorMessage: e?.message || 'Gagal menghubungi layanan pengiriman email OTP.'
     }
   }
 }
 
 async function sendOtpForPendingLogin() {
   errMsg.value = ''
+  infoMsg.value = ''
   const target = otpTargetEmail.value || getOtpRecipientForLoginEmail(pendingProfile.value?.email)
   if (!target) return
 
@@ -83,7 +83,6 @@ async function sendOtpForPendingLogin() {
   const ttlMs = 3 * 60 * 1000 // berlaku 3 menit
   otpExpiresAt.value = Date.now() + ttlMs
   otpCode.value = ''
-  generatedOtpDebug.value = ''
 
   const otpRecord = {
     login_email: String(pendingProfile.value?.email || '').toLowerCase(),
@@ -97,11 +96,10 @@ async function sendOtpForPendingLogin() {
   sessionStorage.setItem('pending_citra_raya_otp', JSON.stringify(otpRecord))
 
   const result = await dispatchOtpEmail(target, code, otpRecord.login_email)
-  if (result.sentViaFunction) {
-    infoMsg.value = `Kode OTP 6 digit telah dikirim dari ${OTP_SENDER_NAME} (${OTP_SENDER_EMAIL}) ke ${target} (berlaku 3 menit).`
+  if (result.sent) {
+    infoMsg.value = `Kode OTP 6 digit telah dikirim ke ${target} (berlaku 3 menit).`
   } else {
-    generatedOtpDebug.value = code
-    infoMsg.value = `Kode OTP disiapkan untuk ${target} dari ${OTP_SENDER_NAME} <${OTP_SENDER_EMAIL}> (berlaku 3 menit).${result.errorMessage ? ` Catatan server: ${result.errorMessage}` : ''}`
+    errMsg.value = 'Kode OTP gagal dikirim ke email tujuan. Pastikan layanan email OTP sudah aktif.'
   }
 }
 
@@ -250,7 +248,6 @@ async function handleVerifyOtp() {
 
     const profileToComplete = pendingProfile.value
     otpStep.value = false
-    generatedOtpDebug.value = ''
     await completeLoginWithProfile(profileToComplete)
   } catch (err) {
     errMsg.value = 'Gagal memverifikasi kode OTP.'
@@ -265,7 +262,6 @@ function cancelOtpStep() {
   otpCode.value = ''
   errMsg.value = ''
   infoMsg.value = ''
-  generatedOtpDebug.value = ''
   pendingProfile.value = null
   sessionStorage.removeItem('pending_citra_raya_otp')
 }
@@ -339,9 +335,6 @@ function cancelOtpStep() {
             Tujuan OTP: <strong>{{ otpTargetEmail }}</strong>
           </p>
           <p v-if="infoMsg" class="text-[10px] font-semibold text-emerald-700">{{ infoMsg }}</p>
-          <p v-if="generatedOtpDebug" class="text-[10px] font-bold text-amber-800 bg-amber-100/80 px-2 py-1 rounded-lg">
-            Kode OTP (mode lokal): {{ generatedOtpDebug }}
-          </p>
         </div>
 
         <div class="space-y-1">
