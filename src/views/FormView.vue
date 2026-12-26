@@ -149,10 +149,10 @@ function checkRoleMekanik(profile) {
   return fullText.includes('mekanik') && !checkRoleSa(profile)
 }
 
-function checkCitraRaya(profile) {
+function checkSunter(profile) {
   if (!profile) return false
   const text = getProfileText(profile)
-  return text.includes('citra raya') || text.includes('citraraya')
+  return text.includes('sunter') || text.includes('irsunter')
 }
 
 function checkSerang(profile) {
@@ -161,10 +161,11 @@ function checkSerang(profile) {
   return text.includes('irserang') || text.includes('serang')
 }
 
-function checkSunter(profile) {
+function checkCitraRaya(profile) {
   if (!profile) return false
+  if (checkSunter(profile)) return false
   const text = getProfileText(profile)
-  return text.includes('sunter') || text.includes('irsunter')
+  return text.includes('citra raya') || text.includes('citraraya')
 }
 
 function getAutoAdvisorSerang(profile) {
@@ -180,9 +181,9 @@ function getAutoAdvisorSerang(profile) {
   return ''
 }
 
-const isCabangCitraRaya = computed(() => checkCitraRaya(activeProfile.value))
-const isCabangSerang = computed(() => checkSerang(activeProfile.value))
 const isCabangSunter = computed(() => checkSunter(activeProfile.value))
+const isCabangSerang = computed(() => !isCabangSunter.value && checkSerang(activeProfile.value))
+const isCabangCitraRaya = computed(() => !isCabangSunter.value && checkCitraRaya(activeProfile.value))
 const isRoleSa = computed(() => checkRoleSa(activeProfile.value))
 const isRoleMekanik = computed(() => checkRoleMekanik(activeProfile.value))
 
@@ -199,6 +200,7 @@ const isSaSerang = computed(() => {
 
 const getDefaultAdvisor = () => {
   if (!activeProfile.value) return ''
+  if (checkSunter(activeProfile.value)) return ''
   if (checkSerang(activeProfile.value)) {
     const autoSerang = getAutoAdvisorSerang(activeProfile.value)
     if (autoSerang) return toUpperText(autoSerang)
@@ -207,7 +209,6 @@ const getDefaultAdvisor = () => {
     return toUpperText(activeProfile.value.nama || '')
   }
   if (checkCitraRaya(activeProfile.value)) return ''
-  if (checkSunter(activeProfile.value)) return ''
   return toUpperText(activeProfile.value.nama || '')
 }
 
@@ -239,11 +240,14 @@ const serangAdvisors = [
   { nama: 'IRA MUTIARA S.' }
 ]
 
+const selectedAdvisorObj = computed(() => {
+  const current = toUpperText(String(f.advisor || '').trim())
+  if (!current) return null
+  return sunterAdvisors.find((a) => toUpperText(a.nama) === current) || null
+})
+
 const selectedAdvisorHp = computed(() => {
-  const matchSunter = sunterAdvisors.find(
-    (a) => toUpperText(a.nama) === toUpperText(String(f.advisor || '').trim())
-  )
-  return matchSunter ? matchSunter.hp : ''
+  return selectedAdvisorObj.value ? selectedAdvisorObj.value.hp : ''
 })
 
 function splitRencanaToArray(rawRencana) {
@@ -394,6 +398,7 @@ function addItemRow() {
 }
 
 watch(() => props.initialData, (val) => {
+  loadActiveProfile()
   if (val) {
     f.id = val.id
     f.tanggal = val.tanggal || getTodayDateStr()
@@ -422,6 +427,7 @@ watch(() => props.initialData, (val) => {
 }, { immediate: true })
 
 const reset = () => {
+  loadActiveProfile()
   Object.assign(f, blank())
   rencanaList.value = ['']
   photoList.value = []
@@ -430,6 +436,7 @@ const reset = () => {
 
 async function save() {
   message.value = { text: '', type: '' }
+  loadActiveProfile()
   applyUppercaseToForm()
 
   if (isSaSerang.value && !f.advisor.trim()) {
@@ -614,12 +621,23 @@ async function save() {
           </div>
 
           <template v-if="!isSaSerang">
-            <div v-if="isCabangCitraRaya" class="space-y-1">
+            <div v-if="isCabangSunter" class="space-y-1">
               <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor <span class="text-rose-600">*</span></label>
               <select v-model="f.advisor" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 uppercase focus:bg-white focus:outline-none focus:border-blue-600 transition">
-                <option value="" disabled>-- PILIH SA --</option>
-                <option v-for="(adv, idx) in citraRayaAdvisors" :key="idx" :value="adv.nama">{{ adv.nama }}</option>
+                <option value="" disabled>-- PILIH SA SUNTER --</option>
+                <option
+                  v-if="f.advisor && !sunterAdvisors.some(a => toUpperText(a.nama) === toUpperText(f.advisor))"
+                  :value="toUpperText(f.advisor)"
+                >
+                  {{ toUpperText(f.advisor) }}
+                </option>
+                <option v-for="(adv, idx) in sunterAdvisors" :key="idx" :value="toUpperText(adv.nama)">
+                  {{ idx + 1 }}. {{ toUpperText(adv.nama) }} ({{ adv.hp }})
+                </option>
               </select>
+              <p v-if="selectedAdvisorHp" class="text-[10px] font-semibold text-blue-700">
+                No. HP SA: {{ selectedAdvisorHp }}
+              </p>
             </div>
 
             <div v-else-if="isCabangSerang" class="space-y-1">
@@ -630,11 +648,11 @@ async function save() {
               </select>
             </div>
 
-            <div v-else-if="isCabangSunter" class="space-y-1">
+            <div v-else-if="isCabangCitraRaya" class="space-y-1">
               <label class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">Service Advisor <span class="text-rose-600">*</span></label>
               <select v-model="f.advisor" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 uppercase focus:bg-white focus:outline-none focus:border-blue-600 transition">
-                <option value="" disabled>-- PILIH SA SUNTER --</option>
-                <option v-for="(adv, idx) in sunterAdvisors" :key="idx" :value="toUpperText(adv.nama)">{{ toUpperText(adv.nama) }} ({{ adv.hp }})</option>
+                <option value="" disabled>-- PILIH SA --</option>
+                <option v-for="(adv, idx) in citraRayaAdvisors" :key="idx" :value="adv.nama">{{ adv.nama }}</option>
               </select>
             </div>
 
