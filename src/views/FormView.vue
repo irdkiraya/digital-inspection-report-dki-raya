@@ -632,12 +632,9 @@ async function save() {
                   {{ toUpperText(f.advisor) }}
                 </option>
                 <option v-for="(adv, idx) in sunterAdvisors" :key="idx" :value="toUpperText(adv.nama)">
-                  {{ idx + 1 }}. {{ toUpperText(adv.nama) }} ({{ adv.hp }})
+                  {{ idx + 1 }}. {{ toUpperText(adv.nama) }}
                 </option>
               </select>
-              <p v-if="selectedAdvisorHp" class="text-[10px] font-semibold text-blue-700">
-                No. HP SA: {{ selectedAdvisorHp }}
-              </p>
             </div>
 
             <div v-else-if="isCabangSerang" class="space-y-1">
